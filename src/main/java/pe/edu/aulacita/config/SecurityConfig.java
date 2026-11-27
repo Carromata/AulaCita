@@ -54,6 +54,7 @@ public class SecurityConfig {
                 .authenticationProvider(databaseAuthenticationProvider)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/sobre", "/verificar-alumno", "/css/**", "/js/**",
+                                "/fonts/**", "/svg/**",
                                 "/login", "/error", "/health",
                                 "/recuperar-contrasena", "/restablecer-contrasena",
                                 "/api/v1/auth/recuperar-contrasena", "/api/v1/auth/restablecer-contrasena",
@@ -92,11 +93,17 @@ public class SecurityConfig {
                         .sessionFixation(fixation -> fixation.migrateSession())
                         .maximumSessions(2))
                 .headers(headers -> headers
-                                + "connect-src 'self'; "
-                                + "object-src 'none'; "
-                                + "base-uri 'self'; "
-                                + "form-action 'self'; "
-                                + "frame-ancestors 'none'"))
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(
+                                "default-src 'self'; "
+                                        + "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                                        + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                                        + "font-src 'self' data: https://fonts.gstatic.com; "
+                                        + "img-src 'self' data: blob:; "
+                                        + "connect-src 'self'; "
+                                        + "object-src 'none'; "
+                                        + "base-uri 'self'; "
+                                        + "form-action 'self'; "
+                                        + "frame-ancestors 'none'"))
                         .frameOptions(frame -> frame.deny())
                         .contentTypeOptions(contentType -> { })
                         .referrerPolicy(referrer -> referrer.policy(
