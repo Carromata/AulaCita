@@ -2,57 +2,109 @@
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Reportes | AulaCita</title><link rel="stylesheet" th:href="@{/css/aulacita.css(v=20261106-glass)}">
-    <script th:src="@{/js/reportes.js}" defer></script>
-    <script th:src="@{/js/panel.js}" defer></script>
+    <title>Reportes | AulaCita</title>
+    <link rel="stylesheet" th:href="@{/css/talmo.css(v=22)}">
+    <script type="module">
+        import { mount } from "/js/reportes.js?v=7";
+        const initialize = () => {
+            const root = document.getElementById("reports-root");
+            if (!root) return;
+            const cleanup = mount(root, { apiRequest: window.apiRequest });
+            window.addEventListener("pagehide", cleanup, { once: true });
+        };
+        if (document.readyState === "complete") initialize();
+        else window.addEventListener("load", initialize, { once: true });
+    </script>
 </head>
-<body class="app-shell">
-<header class="app-header"><a class="brand" th:href="@{/panel}"><span class="brand-mark">A</span>AulaCita</a><div class="header-actions"><button th:replace="~{fragments/navigation :: sidebarToggle}"></button><div class="user-menu"><a th:href="@{/perfil}">Mi perfil</a><form method="post" th:action="@{/logout}"><button class="link-button" type="submit">Cerrar sesión</button></form></div></div></header>
-<div id="app-layout" class="app-layout">
-<aside th:replace="~{fragments/navigation :: sidebar('reportes')}"></aside>
-<main class="dashboard content-wide module-dashboard">
-    <section class="module-hero reports-hero">
+<body>
+<div th:replace="~{fragments/topbar :: topbar('reportes')}"></div>
+<main class="page" id="reports-root">
+    <section class="bento-hero reports-hero">
         <div>
-            <div class="module-tags"><span class="module-tag">MÓDULO ANALÍTICO</span><span class="module-live"><i></i> Información desde la agenda</span></div>
+            <div class="module-tags">
+                <span class="module-tag">MÓDULO ANALÍTICO</span>
+                <span class="module-live"><i></i> Información desde la agenda</span>
+            </div>
             <p class="eyebrow">RESUMEN INSTITUCIONAL</p>
             <h1>Reportes y analíticas</h1>
-            <p class="muted">Consulta cómo se distribuyen las citas por estado en un período. Los resultados se calculan con registros reales de AulaCita.</p>
+            <p class="sub">Indicadores de atención, uso de aulas y carga docente basados en registros reales.</p>
         </div>
     </section>
+
     <div id="report-notice" class="alert" hidden role="status"></div>
-    <section class="info-card reports-filter-card">
-        <div><p class="eyebrow">PERÍODO DE CONSULTA</p><h2>Selecciona las fechas</h2><p class="muted small">El rango máximo permitido es de 367 días.</p></div>
-        <form id="report-form" class="booking-grid">
-            <label for="from">Desde<input id="from" type="date" required></label>
-            <label for="to">Hasta<input id="to" type="date" required></label>
-            <div class="report-actions"><button id="report-submit" class="button" type="submit">Consultar</button>
-                <button id="report-export" class="button button-outline" type="button" disabled>↓ Exportar CSV</button></div>
+
+    <section class="card report-filter-card" aria-label="Filtros del reporte">
+        <div class="card-head">
+            <div><p class="card-label">PERÍODO Y ALCANCE</p><h3>Filtros del reporte</h3></div>
+        </div>
+        <form id="report-form" class="report-filters">
+            <label>Desde<input id="report-from" type="date" required></label>
+            <label>Hasta<input id="report-to" type="date" required></label>
+            <label>Nivel
+                <select id="report-level">
+                    <option value="">Todos los niveles</option>
+                    <option>INICIAL</option><option>PRIMARIA</option><option>SECUNDARIA</option>
+                </select>
+            </label>
+            <div class="report-actions">
+                <button id="report-submit" class="btn btn-primary" type="submit">Consultar</button>
+                <button class="btn btn-ghost" type="button" data-export="csv" disabled>Descargar CSV</button>
+                <button class="btn btn-ghost" type="button" data-export="pdf" disabled>Descargar PDF</button>
+            </div>
         </form>
     </section>
-    <section class="metric-grid" aria-label="Resumen del período">
-        <article class="metric-card report-total-card"><span class="report-metric-icon">▦</span><span class="metric-label">Citas en el período</span><strong id="report-total" class="metric-value">—</strong><span class="metric-caption">Registros según el rango elegido</span></article>
-        <article class="metric-card report-states-card"><span class="report-metric-icon">◷</span><span class="metric-label">Estados con actividad</span><strong id="report-status-count" class="metric-value">—</strong><span class="metric-caption">Estados presentes en la consulta</span></article>
+
+    <section class="kpi-row" aria-label="Indicadores del período">
+        <article class="kpi kpi--plain">
+            <span class="kpi__label">CITAS REGISTRADAS</span>
+            <strong id="report-total" class="kpi__value">—</strong>
+            <span class="kpi__foot">En el período seleccionado</span>
+        </article>
+        <article class="kpi kpi--plain">
+            <span class="kpi__label">ATENDIDAS</span>
+            <strong id="report-attended" class="kpi__value">—</strong>
+            <span class="kpi__foot">Atención completada</span>
+        </article>
+        <article class="kpi kpi--plain">
+            <span class="kpi__label">CANCELADAS</span>
+            <strong id="report-cancelled" class="kpi__value">—</strong>
+            <span class="kpi__foot">Citas canceladas</span>
+        </article>
+        <article class="kpi kpi--plain">
+            <span class="kpi__label">NO ASISTIDAS</span>
+            <strong id="report-no-show" class="kpi__value">—</strong>
+            <span class="kpi__foot">Inasistencias registradas</span>
+        </article>
     </section>
-    <section class="report-analysis-grid">
-        <article class="info-card report-chart-card">
-            <div class="report-card-heading"><div><p class="eyebrow">DISTRIBUCIÓN</p><h2>Actividad por estado</h2></div><span class="report-period-chip" id="period-chip">Período seleccionado</span></div>
-            <div id="status-chart" class="status-chart" aria-label="Gráfico de citas por estado">
-                <p class="muted empty-state">Selecciona un período para visualizar sus resultados.</p>
+
+    <section class="report-analysis-grid" aria-label="Análisis del período">
+        <article class="card report-chart-card">
+            <div class="card-head">
+                <div><p class="card-label">CITAS</p><h3>Distribución por estado</h3></div>
             </div>
+            <div id="status-chart" role="img" aria-label="Gráfico de citas por estado"></div>
         </article>
-        <article class="info-card report-insight-card">
-            <p class="eyebrow">LECTURA DEL PERÍODO</p>
-            <h2>Resumen de actividad</h2>
-            <p class="muted">El gráfico y la tabla se actualizan con los resultados de la consulta. No se incluyen métricas estimadas ni datos de ejemplo.</p>
-            <div class="report-insight-total"><span>Total de citas</span><strong id="report-insight-total">—</strong></div>
-            <div class="report-insight-total"><span>Período consultado</span><strong id="report-insight-period">—</strong></div>
-            <span class="module-live"><i></i> Reporte basado en registros reales</span>
+        <article class="card report-insight-card">
+            <div class="card-head">
+                <div><p class="card-label">USO DE ESPACIOS</p><h3>Ocupación de aulas</h3></div>
+            </div>
+            <p class="muted small">Citas y minutos reservados dentro del período.</p>
+            <div id="room-chart"></div>
         </article>
     </section>
-    <section class="table-card"><div class="table-heading"><h2>Citas por estado</h2><span id="period" class="muted"></span></div>
-        <div class="table-scroll"><table><thead><tr><th>Estado</th><th>Cantidad</th></tr></thead><tbody id="report-results"><tr><td colspan="2">Selecciona un rango para consultar.</td></tr></tbody></table></div>
+
+    <section class="card report-teacher-card">
+        <div class="table-heading">
+            <div><p class="card-label">DOCENTES</p><h3>Carga por docente</h3></div>
+            <span id="report-period" class="muted"></span>
+        </div>
+        <div class="report-table-wrap">
+            <table class="report-table">
+                <thead><tr><th>Docente</th><th>Citas</th><th>Minutos reservados</th></tr></thead>
+                <tbody id="teacher-results"><tr><td colspan="3">Selecciona un período.</td></tr></tbody>
+            </table>
+        </div>
     </section>
 </main>
-</div>
 </body>
 </html>

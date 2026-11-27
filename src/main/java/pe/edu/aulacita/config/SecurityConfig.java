@@ -7,6 +7,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -18,7 +20,9 @@ import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import pe.edu.aulacita.security.ApiRateLimitFilter;
 import pe.edu.aulacita.security.LoginRateLimitFilter;
+import pe.edu.aulacita.security.DatabaseUserDetailsService;
 
 @Configuration
 @EnableMethodSecurity
@@ -31,6 +35,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                            AuthenticationProvider databaseAuthenticationProvider,
                                             @Value("${aulacita.cookie-secure:false}") boolean secureCookies) throws Exception {
         AuthenticationSuccessHandler loginSuccessHandler = (request, response, authentication) -> {
             jdbcTemplate.update("UPDATE dbo.Usuario SET UltimoAcceso = SYSUTCDATETIME() WHERE Correo = ?",
@@ -46,16 +51,34 @@ public class SecurityConfig {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfRepository.setCookieCustomizer(cookie -> cookie.secure(secureCookies).sameSite("Strict"));
         return http
+                .authenticationProvider(databaseAuthenticationProvider)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/", "/sobre", "/verificar-alumno", "/css/**", "/js/login.js",
-                                "/js/verificar.js", "/login", "/error", "/health",
+                        .requestMatchers("/", "/sobre", "/verificar-alumno", "/css/**", "/js/**",
+                                "/login", "/error", "/health",
                                 "/recuperar-contrasena", "/restablecer-contrasena",
                                 "/api/v1/auth/recuperar-contrasena", "/api/v1/auth/restablecer-contrasena",
                                 "/media/institucion/**", "/api/v1/estudiantes/verificar", "/api/v1/institucion")
                         .permitAll()
-                        .requestMatchers("/api/v1/reportes/**")
-                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "DIRECTOR", "SECRETARIA")
-                        .requestMatchers("/gestion", "/api/v1/admin/**")
+                        .requestMatchers("/equipo", "/api/equipo/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR")
+                        .requestMatchers("/reportes", "/api/reportes/**", "/api/v1/reportes/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA", "DIRECTOR")
+                        .requestMatchers("/gestion", "/api/gestion/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA")
+                        .requestMatchers("/planificador", "/api/planificador/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA", "DOCENTE")
+                        .requestMatchers("/mapa", "/mapa-2d", "/api/mapa-2d/**",
+                                "/api/v1/mapa", "/api/v1/mapa/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA")
+                        .requestMatchers("/seguimiento", "/api/seguimiento/**", "/api/v1/tareas/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA", "DOCENTE")
+                        .requestMatchers("/calendario", "/api/calendario/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA", "DOCENTE", "APODERADO")
+                        .requestMatchers("/citas", "/api/citas/**", "/api/v1/citas/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA", "DOCENTE", "APODERADO")
+                        .requestMatchers("/api/v1/bloqueos/**")
+                        .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA", "DOCENTE")
+                        .requestMatchers("/api/v1/admin/**")
                         .hasAnyRole("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA")
                         .anyRequest().authenticated())
                 .formLogin(form -> form
@@ -68,6 +91,18 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                         .sessionFixation(fixation -> fixation.migrateSession())
                         .maximumSessions(2))
+                .headers(headers -> headers
+                                + "connect-src 'self'; "
+                                + "object-src 'none'; "
+                                + "base-uri 'self'; "
+                                + "form-action 'self'; "
+                                + "frame-ancestors 'none'"))
+                        .frameOptions(frame -> frame.deny())
+                        .contentTypeOptions(contentType -> { })
+                        .referrerPolicy(referrer -> referrer.policy(
+                                org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .permissionsPolicy(permissions -> permissions.policy(
+                                "camera=(), microphone=(), geolocation=(), payment=(), usb=()")))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
@@ -81,16 +116,26 @@ public class SecurityConfig {
                                 response.setCharacterEncoding("UTF-8");
                                 response.getWriter().write("{\"status\":403,\"message\":\"No tiene permiso para esta operación.\",\"details\":[]}");
                             } else {
-                                response.sendRedirect(request.getContextPath() + "/acceso-denegado");
+                                response.setStatus(HttpStatus.FORBIDDEN.value());
+                                request.getRequestDispatcher("/acceso-denegado").forward(request, response);
                             }
                         }))
                 .addFilterBefore(new LoginRateLimitFilter(), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new ApiRateLimitFilter(), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(12);
+    }
+
+    @Bean
+    AuthenticationProvider databaseAuthenticationProvider(DatabaseUserDetailsService users,
+                                                          PasswordEncoder passwordEncoder) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(users);
+        provider.setPasswordEncoder(passwordEncoder);
+        return provider;
     }
 
     @Bean

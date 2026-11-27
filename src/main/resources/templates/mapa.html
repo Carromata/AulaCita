@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mapa 2D | AulaCita</title>
+    <link rel="stylesheet" th:href="@{/css/talmo.css(v=23)}">
+    <link rel="stylesheet" th:href="@{/css/resumen-mapa.css(v=2)}">
+</head>
+<body>
+<div th:replace="~{fragments/topbar :: topbar('mapa')}"></div>
+<main class="page resumen-map-page" id="mapa-view" data-state="loading" aria-busy="true">
+    <section class="phead">
+        <div class="phead__text">
+            <p class="eyebrow">PLANO INSTITUCIONAL · ESTADO EN TIEMPO REAL</p>
+            <h1 class="phead__title">Mapa 2D del colegio</h1>
+            <p id="map-updated" role="status">Cargando plano y disponibilidad…</p>
+        </div>
+        <div class="phead__actions">
+            <button class="btn btn--ghost btn--sm" id="map-edit-toggle" type="button"
+                    th:if="${currentRole == 'ADMINISTRADOR' or currentRole == 'SUPERADMINISTRADOR' or currentRole == 'SECRETARIA'}"
+                    aria-pressed="false">Editar plano</button>
+            <button class="btn btn--primary btn--sm" id="map-new-space" type="button" hidden>＋ Nuevo espacio</button>
+            <button class="btn btn--ghost btn--sm" id="map-zoom-out" type="button" aria-label="Alejar">−</button>
+            <button class="btn btn--ghost btn--sm" id="map-zoom-in" type="button" aria-label="Acercar">+</button>
+            <button class="btn btn--ghost btn--sm" id="map-reset" type="button">Reencuadrar</button>
+            <button class="btn btn--ghost btn--sm" id="map-refresh" type="button">Actualizar</button>
+        </div>
+    </section>
+    <div id="map-notice" class="alert" hidden role="alert"></div>
+    <section class="map-2d-shell" id="map-shell" aria-label="Plano interactivo del colegio">
+        <div class="map-floor-toolbar">
+            <div class="map-floor-tabs" id="map-floor-tabs" role="tablist" aria-label="Pisos del colegio">
+                <button class="map-floor-tab is-active" type="button" role="tab" aria-selected="true" data-floor="1">Piso 1</button>
+                <button class="map-floor-tab" type="button" role="tab" aria-selected="false" data-floor="2">Piso 2</button>
+                <button class="map-floor-tab" type="button" role="tab" aria-selected="false" data-floor="3">Piso 3</button>
+                <button class="map-floor-tab map-floor-add" id="map-add-floor" type="button" hidden>＋ Piso</button>
+            </div>
+            <p class="map-edit-hint" id="map-edit-hint" hidden>Arrastra ambientes entre pabellones o pisos; suelta para guardar la distribución.</p>
+        </div>
+        <div id="map-canvas" aria-live="polite" aria-busy="true">Cargando plano…</div>
+        <div class="map-2d-legend" aria-label="Leyenda del mapa">
+            <span><i></i>Libre</span><span><i class="legend-appt"></i>En cita</span>
+            <span><i class="legend-busy"></i>Ocupado</span><span><i class="legend-unavailable"></i>No disponible</span>
+        </div>
+    </section>
+</main>
+<div class="map-space-modal-backdrop" id="map-space-modal" hidden>
+    <section class="map-space-modal" role="dialog" aria-modal="true" aria-labelledby="map-space-modal-title">
+        <header class="map-space-modal__head">
+            <div><p class="eyebrow">PLANO INSTITUCIONAL</p><h2 id="map-space-modal-title">Nuevo espacio</h2></div>
+            <button class="ibtn ibtn--sm" id="map-space-close" type="button" aria-label="Cerrar">×</button>
+        </header>
+        <form id="map-space-form" class="map-space-form">
+            <input id="map-space-id" type="hidden">
+            <input id="map-space-version" type="hidden">
+            <label>Nombre<input id="map-space-name" maxlength="60" required></label>
+            <div class="map-space-form__grid">
+                <label>Pabellón<input id="map-space-pavilion" maxlength="60" value="Atención" required></label>
+                <label>Piso<input id="map-space-floor" type="number" min="1" max="20" value="1" required></label>
+                <label>Tipo<select id="map-space-type"><option value="AULA">Aula</option><option value="SALA">Sala / Ambiente</option><option value="DIRECCION">Dirección</option><option value="SECRETARIA">Secretaría</option><option value="VIRTUAL">Virtual</option></select></label>
+                <label>Capacidad<input id="map-space-capacity" type="number" min="1" max="500" placeholder="Opcional"></label>
+                <label>Estado<select id="map-space-state"><option value="OPERATIVO">Libre</option><option value="OCUPADO">Ocupado</option><option value="FUERA_SERVICIO">No disponible</option></select></label>
+            </div>
+            <div class="map-space-modal__actions">
+                <button class="btn btn--ghost" id="map-space-cancel" type="button">Cancelar</button>
+                <button class="btn btn--primary" type="submit">Guardar espacio</button>
+            </div>
+        </form>
+    </section>
+</div>
+<script th:src="@{/js/espacios-ui.js(v=5)}" defer></script>
+<script type="module">
+    const showInitializationError = error => {
+        const root = document.getElementById("mapa-view");
+        if (!root) return;
+        root.dataset.state = "error";
+        root.setAttribute("aria-busy", "false");
+        const canvas = root.querySelector("#map-canvas");
+        canvas.setAttribute("aria-busy", "false");
+        canvas.textContent = "No se pudo iniciar el mapa. Actualiza la página para volver a intentarlo.";
+        const notice = root.querySelector("#map-notice");
+        notice.textContent = error.message || "No se pudo iniciar el mapa.";
+        notice.hidden = false;
+        notice.classList.add("resumen-error");
+    };
+    const initialize = async () => {
+        const root = document.getElementById("mapa-view");
+        if (!root) return;
+        try {
+            const { mount } = await import("/js/mapa.js?v=7");
+            const cleanup = mount(root, { apiRequest: window.apiRequest });
+            window.addEventListener("pagehide", cleanup, { once: true });
+        } catch (error) {
+            showInitializationError(error);
+        }
+    };
+    if (document.readyState === "complete") initialize();
+    else window.addEventListener("load", initialize, { once: true });
+</script>
+</body>
+</html>

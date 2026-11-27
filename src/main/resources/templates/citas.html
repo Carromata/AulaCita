@@ -2,18 +2,22 @@
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Citas | AulaCita</title><link rel="stylesheet" th:href="@{/css/aulacita.css(v=20261106-glass)}">
-    <script th:src="@{/js/citas.js}" defer></script>
-    <script th:src="@{/js/panel.js}" defer></script>
+    <title>Citas | AulaCita</title><link rel="stylesheet" th:href="@{/css/talmo.css(v=22)}"><link rel="stylesheet" th:href="@{/css/talmo-legacy.css(v=4)}">
+    <script th:src="@{/js/citas.js(v=5)}" defer></script>
+    <script type="module">
+        import { mount } from "/js/citas-view.js?v=5";
+        const initialize = () => {
+            const root = document.body;
+            const cleanup = mount(root, { apiRequest: window.apiRequest });
+            window.addEventListener("pagehide", cleanup, { once: true });
+        };
+        if (document.readyState === "complete") initialize();
+        else window.addEventListener("load", initialize, { once: true });
+    </script>
 </head>
-<body class="app-shell">
-<header class="app-header">
-    <a class="brand" th:href="@{/panel}"><span class="brand-mark">A</span>AulaCita</a>
-    <div class="header-actions"><button th:replace="~{fragments/navigation :: sidebarToggle}"></button><div class="user-menu"><a th:href="@{/perfil}">Mi perfil</a><form method="post" th:action="@{/logout}"><button class="link-button" type="submit">Cerrar sesión</button></form></div></div>
-</header>
-<div id="app-layout" class="app-layout">
-<aside th:replace="~{fragments/navigation :: sidebar('citas')}"></aside>
-<main class="dashboard content-wide module-dashboard">
+<body>
+<div th:replace="~{fragments/topbar :: topbar('citas')}"></div>
+<main class="page" data-view-root="citas">
     <section class="module-hero appointments-hero">
         <div>
             <div class="module-tags">
@@ -30,18 +34,45 @@
             <p class="muted" th:if="${currentRole == 'DOCENTE'}">Administra tus entrevistas, confirma solicitudes y configura tu disponibilidad.</p>
             <p class="muted" th:if="${currentRole != 'APODERADO' and currentRole != 'DOCENTE'}">Coordina entrevistas escolares y revisa las solicitudes dentro de tus permisos.</p>
         </div>
-        <a class="button" href="#booking" id="new-appointment-link" hidden>＋ Nueva cita</a>
+        <a class="btn btn-primary" href="#booking" id="new-appointment-link" hidden>＋ Nueva cita</a>
     </section>
     <div id="notice" class="alert" hidden role="status"></div>
 
-    <section class="appointment-overview" aria-label="Resumen de citas">
-        <article class="overview-card overview-card-blue"><span class="overview-icon" aria-hidden="true">▦</span><span class="overview-label">En agenda</span><strong id="appointment-total">—</strong><small>Según tus permisos</small></article>
-        <article class="overview-card overview-card-amber"><span class="overview-icon" aria-hidden="true">◷</span><span class="overview-label">Por confirmar</span><strong id="appointment-pending">—</strong><small>Solicitudes pendientes</small></article>
-        <article class="overview-card overview-card-green"><span class="overview-icon" aria-hidden="true">✓</span><span class="overview-label">Confirmadas</span><strong id="appointment-confirmed">—</strong><small>Entrevistas confirmadas</small></article>
-        <article class="overview-card overview-card-indigo"><span class="overview-icon" aria-hidden="true">⌕</span><span class="overview-label">Próxima cita</span><strong id="appointment-next">—</strong><small>Fecha más cercana</small></article>
+    <section class="card table-card citas-server-view">
+        <div class="table-heading appointments-toolbar">
+            <div><p class="eyebrow">AGENDA · FILTROS DEL SERVIDOR</p><h2>Citas registradas</h2></div>
+            <div class="appointment-toolbar-actions">
+                <button id="citas-new" class="btn btn-primary" type="button">＋ Nueva cita</button>
+                <button id="citas-reload" class="btn btn-ghost btn-sm" type="button">↻ Actualizar</button>
+            </div>
+        </div>
+        <div id="citas-view-notice" class="alert" hidden role="status"></div>
+        <div class="calendar-filters citas-filters">
+            <label>Buscar<input id="citas-search" type="search" placeholder="Código, estudiante, apoderado, docente o motivo"></label>
+            <label>Desde<input id="citas-from" type="date"></label>
+            <label>Hasta<input id="citas-to" type="date"></label>
+            <label>Estado<select id="citas-status"><option value="">Todos</option><option>Pendiente</option><option>Confirmada</option><option>En atención</option><option>Completada</option><option>Cancelada</option><option>No asistió</option></select></label>
+            <label>Modalidad<select id="citas-modality"><option value="">Todas</option><option value="PRESENCIAL">Presencial</option><option value="VIRTUAL">Virtual</option></select></label>
+            <label>Docente<select id="citas-teacher-filter"><option value="">Todos</option></select></label>
+        </div>
+        <div class="table-scroll">
+            <table class="table"><thead><tr><th>Código</th><th>Fecha</th><th>Horario</th><th>Estudiante</th><th>Docente</th><th>Modalidad</th><th>Estado</th></tr></thead>
+                <tbody id="citas-table-body"><tr><td colspan="7">Cargando citas…</td></tr></tbody></table>
+        </div>
+        <div class="citas-pagination"><span id="citas-page-label">—</span>
+            <div><button id="citas-prev" class="btn btn-ghost btn-sm" type="button" disabled>Anterior</button>
+                <button id="citas-next" class="btn btn-ghost btn-sm" type="button" disabled>Siguiente</button></div>
+        </div>
     </section>
 
-    <section id="booking" class="info-card" hidden>
+    <section class="appointment-overview" aria-label="Resumen de citas">
+        <article class="card overview-card overview-card-blue"><span class="overview-icon" aria-hidden="true">▦</span><span class="overview-label">En agenda</span><strong id="appointment-total">—</strong><small>Según tus permisos</small></article>
+        <article class="card overview-card overview-card-amber"><span class="overview-icon" aria-hidden="true">◷</span><span class="overview-label">Por confirmar</span><strong id="appointment-pending">—</strong><small>Solicitudes pendientes</small></article>
+        <article class="card overview-card overview-card-green"><span class="overview-icon" aria-hidden="true">✓</span><span class="overview-label">Confirmadas</span><strong id="appointment-confirmed">—</strong><small>Entrevistas confirmadas</small></article>
+        <article class="card overview-card overview-card-indigo"><span class="overview-icon" aria-hidden="true">⌕</span><span class="overview-label">Próxima cita</span><strong id="appointment-next">—</strong><small>Fecha más cercana</small></article>
+    </section>
+
+    <section id="booking" class="card info-card" hidden>
         <h2>Solicitar una cita</h2>
         <p class="muted small" id="booking-hint"></p>
         <form id="booking-form" class="booking-grid">
@@ -52,27 +83,27 @@
             <label>Modalidad<select id="modality" required><option value="PRESENCIAL">Presencial</option><option value="VIRTUAL">Virtual</option></select></label>
             <label>Motivo<input id="reason" required maxlength="500" placeholder="Motivo de la reunión"></label>
             <label class="field-wide">Comentario adicional (opcional)<textarea id="comment" maxlength="1000" rows="2"></textarea></label>
-            <button class="button" type="submit">Solicitar cita</button>
+            <button class="btn btn-primary" type="submit">Solicitar cita</button>
         </form>
     </section>
 
-    <section id="calendar-panel" class="info-card calendar-panel">
+    <section id="calendar-panel" class="card info-card calendar-panel">
         <div class="table-heading calendar-heading">
             <div>
                 <p class="eyebrow">VISTA SEMANAL · HORA DE LIMA</p>
                 <h2 id="calendar-week-label">Agenda de la semana</h2>
             </div>
             <div class="calendar-controls">
-                <button id="calendar-previous" class="button button-outline button-small" type="button" aria-label="Semana anterior">←</button>
-                <button id="calendar-today" class="button button-outline button-small" type="button">Hoy</button>
-                <button id="calendar-next" class="button button-outline button-small" type="button" aria-label="Semana siguiente">→</button>
+                <button id="calendar-previous" class="btn btn-ghost btn-sm" type="button" aria-label="Semana anterior">←</button>
+                <button id="calendar-today" class="btn btn-ghost btn-sm" type="button">Hoy</button>
+                <button id="calendar-next" class="btn btn-ghost btn-sm" type="button" aria-label="Semana siguiente">→</button>
             </div>
         </div>
         <div id="calendar-week" class="calendar-week-grid" aria-live="polite"></div>
         <p class="muted small">Descarga el archivo de calendario desde cada cita para importarlo en Google Calendar, Outlook u otra aplicación compatible.</p>
     </section>
 
-    <section id="availability-section" class="info-card" hidden>
+    <section id="availability-section" class="card info-card" hidden>
         <h2 id="availability-title">Mi disponibilidad semanal</h2>
         <p class="muted small" id="availability-hint">Los apoderados solo podrán reservar dentro de los horarios activos que registres aquí.</p>
         <form id="availability-form" class="booking-grid">
@@ -99,18 +130,37 @@
             <label id="availability-active-field" hidden>Estado
                 <select id="availability-active"><option value="true">Activo</option><option value="false">Desactivado</option></select>
             </label>
-            <button class="button" id="availability-submit" type="submit">Agregar horario</button>
-            <button class="button button-outline" id="availability-reset" type="button" hidden>Cancelar edición</button>
+            <button class="btn btn-primary" id="availability-submit" type="submit">Agregar horario</button>
+            <button class="btn btn-ghost" id="availability-reset" type="button" hidden>Cancelar edición</button>
         </form>
         <div class="table-scroll" style="margin-top:1.2rem">
-            <table>
+            <table class="table">
                 <thead><tr><th>Docente</th><th>Día</th><th>Horario</th><th>Vigencia</th><th>Duración</th><th>Estado</th><th>Acciones</th></tr></thead>
                 <tbody id="availability-body"><tr><td colspan="7">Sin horarios registrados.</td></tr></tbody>
             </table>
         </div>
     </section>
 
-    <section class="table-card appointments-card">
+    <section id="blocks-section" class="card info-card" hidden>
+        <h2>Bloqueos de horario</h2>
+        <p class="muted small">Impide que se reserven citas en rangos específicos: reuniones, trámites o descansos.</p>
+        <form id="block-form" class="booking-grid">
+            <label id="block-teacher-field" hidden>Docente<select id="block-teacher"></select></label>
+            <label>Fecha<input id="block-date" type="date" required></label>
+            <label>Desde<input id="block-start" type="time" required></label>
+            <label>Hasta<input id="block-end" type="time" required></label>
+            <label class="field-wide">Motivo<input id="block-reason" required maxlength="300" placeholder="Motivo del bloqueo"></label>
+            <button class="btn btn-primary" type="submit">Agregar bloqueo</button>
+        </form>
+        <div class="table-scroll" style="margin-top:1.2rem">
+            <table class="table">
+                <thead><tr><th>Docente</th><th>Fecha</th><th>Horario</th><th>Motivo</th><th>Acciones</th></tr></thead>
+                <tbody id="blocks-body"><tr><td colspan="5">Sin bloqueos registrados.</td></tr></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card table-card appointments-card" hidden>
         <div class="table-heading appointments-toolbar">
             <div><p class="eyebrow">SEGUIMIENTO</p><h2>Solicitudes y entrevistas</h2><p class="muted small">Consulta, filtra y administra las citas permitidas para tu cuenta.</p></div>
             <div class="appointment-toolbar-actions">
@@ -118,7 +168,7 @@
                 <select id="appointment-filter" class="compact-select" aria-label="Filtrar por estado">
                     <option value="TODAS">Todos los estados</option><option value="Pendiente">Pendientes</option><option value="Confirmada">Confirmadas</option><option value="Completada">Completadas</option><option value="Cancelada">Canceladas</option>
                 </select>
-                <button id="refresh" class="button button-outline button-small" type="button">↻ Actualizar</button>
+                <button id="refresh" class="btn btn-ghost btn-sm" type="button">↻ Actualizar</button>
             </div>
         </div>
         <div class="appointments-list" id="appointments" aria-live="polite">
@@ -126,6 +176,42 @@
         </div>
     </section>
 </main>
+
+<div id="citas-view-modal" class="modal-backdrop" hidden>
+    <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="citas-modal-title">
+        <div class="modal-header"><div><p class="eyebrow">GESTIÓN DE CITA</p><h2 id="citas-modal-title">Nueva cita</h2></div>
+            <button id="citas-modal-close" class="modal-close" type="button" aria-label="Cerrar">×</button></div>
+        <form id="appointment-create-form" class="modal-body citas-modal-form" hidden>
+            <input id="new-space-id" type="hidden">
+            <p id="appointment-space-prefill" class="alert" hidden></p>
+            <label>Estudiante<select id="new-student" required></select></label>
+            <label>Docente<select id="new-teacher" required></select></label>
+            <div class="form-grid"><label>Fecha<input id="new-date" type="date" required></label>
+                <label>Horario disponible<select id="new-slot" required></select></label></div>
+            <label>Modalidad<select id="new-modality"><option value="PRESENCIAL">Presencial</option><option value="VIRTUAL">Virtual</option></select></label>
+            <label>Motivo<input id="new-reason" maxlength="500" required></label>
+            <label>Comentario<textarea id="new-comment" maxlength="1000" rows="3"></textarea></label>
+            <div class="modal-footer"><button id="citas-modal-cancel" class="btn btn-ghost" type="button">Cancelar</button>
+                <button class="btn btn-primary" type="submit">Crear cita</button></div>
+        </form>
+        <div id="citas-detail-panel" class="modal-body" hidden>
+            <div id="detail-readonly"><p id="detail-information" class="muted"></p><p id="detail-cancellation-reason" class="alert alert-error"></p>
+                <label>Cancelar con motivo<textarea id="cancel-reason" rows="2" maxlength="500"></textarea></label>
+                <div class="appointment-toolbar-actions">
+                    <button id="edit-appointment-button" class="btn btn-ghost btn-sm" type="button">Editar motivo/comentario</button>
+                    <button id="cancel-appointment-button" class="btn btn-ghost btn-sm" type="button">Cancelar cita</button>
+                </div>
+                <div class="citas-status-action"><label>Cambiar estado<select id="detail-state"></select></label>
+                    <button id="detail-state-submit" class="btn btn-primary btn-sm" type="button">Actualizar estado</button></div>
+                <h3>Historial</h3><ul id="detail-history"></ul>
+            </div>
+            <form id="appointment-edit-form" class="citas-modal-form" hidden>
+                <label>Motivo<input id="edit-reason" maxlength="500" required></label>
+                <label>Comentario<textarea id="edit-comment" maxlength="1000" rows="3"></textarea></label>
+                <div class="modal-footer"><button class="btn btn-primary" type="submit">Guardar cambios</button></div>
+            </form>
+        </div>
+    </section>
 </div>
 
 <div id="image-modal" class="modal-backdrop" hidden>
@@ -142,10 +228,25 @@
             <div id="image-gallery" class="image-gallery"><p class="muted">Cargando imágenes…</p></div>
             <form id="image-upload-form" class="upload-row">
                 <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required>
-                <button class="button button-small" type="submit">Subir imagen</button>
+                <button class="btn btn-primary btn-sm" type="submit">Subir imagen</button>
             </form>
             <p class="muted small">Formatos JPG, PNG, WEBP o GIF. Tamaño máximo 3 MB.</p>
         </div>
+    </section>
+</div>
+
+<div id="action-modal" class="modal-backdrop" hidden>
+    <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="action-modal-title">
+        <div class="modal-header">
+            <div>
+                <p class="eyebrow">GESTIÓN DE CITA</p>
+                <h2 id="action-modal-title"></h2>
+                <p class="muted small" id="action-modal-subtitle"></p>
+            </div>
+            <button id="action-modal-close" class="modal-close" type="button" aria-label="Cerrar">×</button>
+        </div>
+        <div class="modal-body" id="action-modal-body"></div>
+        <div class="modal-footer" id="action-modal-footer"></div>
     </section>
 </div>
 </body>

@@ -32,6 +32,20 @@ class AppointmentServiceTest {
     }
 
     @Test
+    void onlyStaffCanCheckAvailabilityForAnExplicitRoom() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        AppointmentService service = new AppointmentService(jdbc, mock(NotificationService.class));
+
+        assertThatThrownBy(() -> service.availableSlots(
+                1, LocalDate.now(ZoneId.of("America/Lima")).plusDays(1),
+                "teacher@example.test", "DOCENTE", null, 12))
+                .isInstanceOf(AppointmentException.class)
+                .hasMessageContaining("personal autorizado");
+
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
     void returnsNoSlotsWhenTheTeacherHasNoActiveWindow() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);

@@ -15,6 +15,7 @@ let currentAppointment = null;
 let appointmentItems = [];
 let currentWeekStart = null;
 let availabilityTeachers = {};
+let currentRole = "";
 
 function csrfToken() {
     const cookie = document.cookie.split("; ").find(value => value.startsWith("XSRF-TOKEN="));
@@ -134,6 +135,7 @@ async function loadAppointments(role) {
         for (const item of sortedItems) {
             const card = document.createElement("article");
             card.className = "appointment-card";
+            card.dataset.appointmentId = String(item.id);
             card.dataset.status = item.status;
             card.dataset.search = `${item.code} ${item.student} ${item.guardian} ${item.teacher} ${item.reason}`.toLocaleLowerCase("es");
 
@@ -190,68 +192,15 @@ async function loadAppointments(role) {
                     await loadAppointments(role);
                 });
             }
-            if (role === "DOCENTE" && item.status === "Confirmada") {
-                addAction(actions, "Registrar atención", async () => {
-                    const attended = window.confirm("¿El apoderado asistió a la reunión?");
-                    await request(`/citas/${item.id}/asistencia`, {
-                        method: "POST",
-                        body: JSON.stringify({attended, observation: "", version: item.version})
-                    });
-                    showNotice("Se registró el resultado de la cita.");
-                    await loadAppointments(role);
-                });
+            if ((role === "DOCENTE" || isStaff(role)) && item.status === "Confirmada") {
+                addAction(actions, "Registrar atención", () => openAttendanceModal(item));
             }
             if ((role === "APODERADO" || role === "DOCENTE" || isStaff(role)) && active) {
-                addAction(actions, "Reprogramar", async () => {
-                    const date = window.prompt("Nueva fecha (AAAA-MM-DD):");
-                    if (!date) return;
-                    const slots = await request(`/disponibilidades?docenteId=${item.teacherId}&fecha=${encodeURIComponent(date)}&relacionId=${item.studentGuardianRelationId}`);
-                    if (!slots.length) {
-                        showNotice("No hay horarios disponibles para esa fecha.", true);
-                        return;
-                    }
-                    const choices = slots.map((slot, index) => `${index + 1}. ${slot.startTime}–${slot.endTime}`).join("\n");
-                    const selected = Number(window.prompt(`Elige un horario:\n${choices}`));
-                    if (!Number.isInteger(selected) || selected < 1 || selected > slots.length) return;
-                    const slot = slots[selected - 1];
-                    await request(`/citas/${item.id}/reprogramar`, {
-                        method: "POST",
-                        body: JSON.stringify({
-                            version: item.version,
-                            replacement: {
-                                studentGuardianRelationId: item.studentGuardianRelationId,
-                                teacherId: item.teacherId,
-                                date,
-                                startTime: slot.startTime,
-                                modality: item.modality,
-                                reason: item.reason,
-                                comment: ""
-                            }
-                        })
-                    });
-                    showNotice("La cita fue reprogramada. El historial conserva la cita anterior.");
-                    await loadAppointments(role);
-                });
-                addAction(actions, "Cancelar", async () => {
-                    if (!window.confirm(`¿Cancelar la cita ${item.code}?`)) return;
-                    const reason = window.prompt("Motivo de cancelación:");
-                    if (!reason?.trim()) return;
-                    await request(`/citas/${item.id}/cancelar`, {
-                        method: "POST",
-                        body: JSON.stringify({reason: reason.trim(), version: item.version})
-                    });
-                    showNotice("La cita quedó cancelada y el horario se liberó.");
-                    await loadAppointments(role);
-                });
+                addAction(actions, "Reprogramar", () => openRescheduleModal(item));
+                addAction(actions, "Cancelar", () => openCancelModal(item));
             }
             addAction(actions, "Imágenes", () => openImages(item));
-            addAction(actions, "Historial", async () => {
-                const history = await request(`/citas/${item.id}/historial`);
-                const summary = history.map(entry =>
-                    `${entry.occurredAt}: ${entry.event} (${entry.previousStatus || "—"} → ${entry.newStatus || "—"})`
-                ).join("\n");
-                window.alert(summary || "Esta cita aún no tiene movimientos registrados.");
-            });
+            addAction(actions, "Historial", () => openHistoryModal(item));
             card.append(dateBlock, content, actions);
             body.append(card);
         }
@@ -655,17 +604,19 @@ async function loadImages() {
         remove.type = "button";
         remove.className = "table-action";
         remove.textContent = "Eliminar";
-        remove.addEventListener("click", async () => {
-            if (!window.confirm("¿Eliminar esta imagen de la cita?")) return;
-            remove.disabled = true;
-            try {
+        remove.addEventListener("click", () => {
+            openActionModal("Eliminar imagen", image.originalName || "Imagen de la cita");
+            const text = document.createElement("p");
+            text.className = "muted";
+            text.textContent = "¿Eliminar esta imagen de la cita? Esta acción no se puede deshacer.";
+            actionModalBody.append(text);
+            modalButton("Cancelar", false, closeActionModal);
+            modalButton("Eliminar imagen", true, async () => {
                 await request(`/citas/${currentAppointment.id}/imagenes/${image.id}`, {method: "DELETE"});
                 showNotice("Imagen eliminada.");
+                closeActionModal();
                 await loadImages();
-            } catch (error) {
-                showNotice(error.message, true);
-                remove.disabled = false;
-            }
+            });
         });
         card.append(link, caption, remove);
         gallery.append(card);
@@ -712,9 +663,203 @@ document.getElementById("image-upload-form").addEventListener("submit", async ev
     }
 });
 
+const actionModal = document.getElementById("action-modal");
+const actionModalBody = document.getElementById("action-modal-body");
+const actionModalFooter = document.getElementById("action-modal-footer");
+
+function openActionModal(title, subtitle) {
+    document.getElementById("action-modal-title").textContent = title;
+    document.getElementById("action-modal-subtitle").textContent = subtitle || "";
+    clear(actionModalBody);
+    clear(actionModalFooter);
+    actionModal.hidden = false;
+}
+
+function closeActionModal() {
+    actionModal.hidden = true;
+    clear(actionModalBody);
+    clear(actionModalFooter);
+}
+
+function modalButton(label, primary, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = primary ? "btn btn-primary" : "btn btn-ghost";
+    button.textContent = label;
+    button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+            await onClick();
+        } catch (error) {
+            showNotice(error.message, true);
+        } finally {
+            button.disabled = false;
+        }
+    });
+    actionModalFooter.append(button);
+    return button;
+}
+
+function openAttendanceModal(item) {
+    openActionModal(`Registrar atención · ${item.code}`, `${item.student} · ${item.date} ${item.startTime}–${item.endTime}`);
+    const text = document.createElement("p");
+    text.className = "muted";
+    text.textContent = "¿El apoderado asistió a la reunión?";
+    actionModalBody.append(text);
+    const register = async attended => {
+        await request(`/citas/${item.id}/asistencia`, {
+            method: "POST",
+            body: JSON.stringify({attended, observation: "", version: item.version})
+        });
+        showNotice("Se registró el resultado de la cita.");
+        closeActionModal();
+        await loadAppointments(currentRole);
+    };
+    modalButton("No asistió", false, () => register(false));
+    modalButton("Asistió", true, () => register(true));
+}
+
+function openRescheduleModal(item) {
+    openActionModal(`Reprogramar ${item.code}`, `${item.student} · ${item.teacher} · ${item.date}`);
+    const form = document.createElement("form");
+    form.className = "booking-grid";
+    const dateLabel = document.createElement("label");
+    dateLabel.textContent = "Nueva fecha";
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.required = true;
+    dateInput.min = limaToday();
+    dateLabel.append(dateInput);
+    const slotLabel = document.createElement("label");
+    slotLabel.textContent = "Horario disponible";
+    const slotSelect = document.createElement("select");
+    slotSelect.required = true;
+    addOption(slotSelect, "", "Selecciona una fecha primero");
+    slotLabel.append(slotSelect);
+    const hint = document.createElement("p");
+    hint.className = "muted small field-wide";
+    hint.textContent = "Solo se muestran horarios libres del docente.";
+    form.append(dateLabel, slotLabel, hint);
+    actionModalBody.append(form);
+
+    dateInput.addEventListener("change", async () => {
+        clear(slotSelect);
+        addOption(slotSelect, "", "Cargando horarios…");
+        try {
+            const slots = await request(`/disponibilidades?docenteId=${item.teacherId}&fecha=${encodeURIComponent(dateInput.value)}&relacionId=${item.studentGuardianRelationId}`);
+            clear(slotSelect);
+            if (!slots.length) {
+                addOption(slotSelect, "", "No hay horarios disponibles");
+                return;
+            }
+            for (const slot of slots) addOption(slotSelect, slot.startTime, `${slot.startTime}–${slot.endTime}`);
+        } catch (error) {
+            clear(slotSelect);
+            addOption(slotSelect, "", "No se pudieron cargar los horarios");
+            showNotice(error.message, true);
+        }
+    });
+
+    modalButton("Cancelar", false, closeActionModal);
+    modalButton("Reprogramar cita", true, async () => {
+        if (!dateInput.value || !slotSelect.value) {
+            showNotice("Selecciona una fecha y un horario disponible.", true);
+            return;
+        }
+        await request(`/citas/${item.id}/reprogramar`, {
+            method: "POST",
+            body: JSON.stringify({
+                version: item.version,
+                replacement: {
+                    studentGuardianRelationId: item.studentGuardianRelationId,
+                    teacherId: item.teacherId,
+                    date: dateInput.value,
+                    startTime: slotSelect.value,
+                    modality: item.modality,
+                    reason: item.reason,
+                    comment: ""
+                }
+            })
+        });
+        showNotice("La cita fue reprogramada. El historial conserva la cita anterior.");
+        closeActionModal();
+        await loadAppointments(currentRole);
+    });
+}
+
+function openCancelModal(item) {
+    openActionModal(`Cancelar ${item.code}`, `${item.student} · ${item.date} ${item.startTime}–${item.endTime}`);
+    const label = document.createElement("label");
+    label.textContent = "Motivo de cancelación";
+    const textarea = document.createElement("textarea");
+    textarea.rows = 3;
+    textarea.maxLength = 500;
+    textarea.required = true;
+    textarea.placeholder = "Explica brevemente por qué se cancela la cita";
+    label.append(textarea);
+    actionModalBody.append(label);
+    modalButton("Volver", false, closeActionModal);
+    modalButton("Confirmar cancelación", true, async () => {
+        const reason = textarea.value.trim();
+        if (!reason) {
+            showNotice("Indica el motivo de cancelación.", true);
+            return;
+        }
+        await request(`/citas/${item.id}/cancelar`, {
+            method: "POST",
+            body: JSON.stringify({reason, version: item.version})
+        });
+        const appointmentCard = Array.from(document.querySelectorAll(".appointment-card[data-appointment-id]"))
+            .find(card => card.dataset.appointmentId === String(item.id));
+        await window.TalmoMotion?.remove(appointmentCard);
+        showNotice("La cita quedó cancelada y el horario se liberó.");
+        closeActionModal();
+        await loadAppointments(currentRole);
+    });
+}
+
+async function openHistoryModal(item) {
+    openActionModal(`Historial · ${item.code}`, `${item.student} · ${item.teacher}`);
+    const loading = document.createElement("p");
+    loading.className = "muted";
+    loading.textContent = "Cargando movimientos…";
+    actionModalBody.append(loading);
+    modalButton("Cerrar", false, closeActionModal);
+    try {
+        const history = await request(`/citas/${item.id}/historial`);
+        clear(actionModalBody);
+        if (!history.length) {
+            const empty = document.createElement("p");
+            empty.className = "muted";
+            empty.textContent = "Esta cita aún no tiene movimientos registrados.";
+            actionModalBody.append(empty);
+            return;
+        }
+        const list = document.createElement("ul");
+        for (const entry of history) {
+            const li = document.createElement("li");
+            li.textContent = `${entry.occurredAt}: ${entry.event} (${entry.previousStatus || "—"} → ${entry.newStatus || "—"})`;
+            list.append(li);
+        }
+        actionModalBody.append(list);
+    } catch (error) {
+        clear(actionModalBody);
+        const failure = document.createElement("p");
+        failure.className = "muted";
+        failure.textContent = error.message;
+        actionModalBody.append(failure);
+    }
+}
+
+document.getElementById("action-modal-close").addEventListener("click", closeActionModal);
+actionModal.addEventListener("click", event => {
+    if (event.target === actionModal) closeActionModal();
+});
+
 async function start() {
     identity = await request("/auth/me");
     const role = identity.roles.map(authority => roleNames[authority]).find(Boolean);
+    currentRole = role;
     currentWeekStart = startOfWeek(limaToday());
     renderWeekCalendar();
     if (role === "APODERADO" || role === "DOCENTE" || isStaff(role)) {

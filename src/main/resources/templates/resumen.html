@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Resumen | AulaCita</title>
+    <link rel="stylesheet" th:href="@{/css/talmo.css(v=22)}">
+    <link rel="stylesheet" th:href="@{/css/resumen-mapa.css(v=6)}">
+</head>
+<body>
+<div th:replace="~{fragments/topbar :: topbar('panel')}"></div>
+<main class="page resumen-page" id="resumen-view" data-state="loading" aria-busy="true"
+      th:attr="data-role=${rol}">
+    <section class="phead">
+        <div class="phead__text">
+            <p class="eyebrow" id="hero-date"
+               th:text="${rol == 'apoderado' or rol == 'docente' ? 'Resumen personal' : 'Resumen institucional'}">Resumen institucional</p>
+            <h1 class="phead__title" th:text="'Hola, ' + ${nombre}">Resumen</h1>
+            <p id="hero-sub" role="status">Cargando resumen…</p>
+        </div>
+        <div class="phead__actions">
+            <span class="pill pill--good">Sistema operativo</span>
+            <a class="btn btn--dark" th:href="@{/citas}">+ Agendar cita</a>
+        </div>
+    </section>
+    <div id="resumen-notice" class="alert" hidden role="alert"></div>
+
+    <section class="kpis resumen-kpis" aria-label="Indicadores" data-state="loading">
+        <article class="kpi kpi--ink resumen-kpi-focus">
+            <span class="kpi__label">Citas del día</span>
+            <strong class="kpi__value" id="kpi-citas">Cargando…</strong>
+            <span class="kpi__foot" id="kpi-citas-meta">Actividad de los últimos 7 días</span>
+            <svg class="spark" id="kpi-spark" viewBox="0 0 200 44" role="img" aria-label="Citas por día durante los últimos siete días"></svg>
+        </article>
+        <article class="kpi resumen-kpi">
+            <span class="kpi__label">Confirmadas</span>
+            <strong class="kpi__value" id="kpi-confirmadas">Cargando…</strong>
+            <span class="kpi__foot" id="kpi-confirmadas-meta">Porcentaje de citas del día</span>
+        </article>
+        <article class="kpi resumen-kpi">
+            <span class="kpi__label">Asistencia</span>
+            <strong class="kpi__value" id="kpi-asistencia">Cargando…</strong>
+            <span class="kpi__foot" id="kpi-asistencia-meta">Porcentaje de registros</span>
+        </article>
+        <article class="kpi resumen-kpi" th:if="${rol != 'apoderado' and rol != 'docente'}">
+            <span class="kpi__label">Ocupación</span>
+            <strong class="kpi__value" id="kpi-ocupacion">Cargando…</strong>
+            <span class="kpi__foot" id="kpi-ocupacion-meta">Espacios en uso</span>
+        </article>
+    </section>
+
+    <section class="bento resumen-main-grid">
+        <article class="card">
+            <div class="card-head">
+                <div><p class="card-label">AGENDA DEL DÍA</p><h2>Horario en vivo</h2></div>
+                <div class="chip-row" id="timeline-filters" aria-label="Filtrar citas">
+                    <button class="chip active" type="button" data-filter="TODOS">Todos</button>
+                    <button class="chip" type="button" data-filter="Pendiente">Pendientes</button>
+                    <button class="chip" type="button" data-filter="Confirmada">Confirmadas</button>
+                </div>
+            </div>
+            <div class="timeline-wrap">
+                <div class="timeline resumen-timeline">
+                    <div class="timeline-head">
+                        <div class="timeline-corner">Docente</div>
+                        <div class="timeline-hours" id="timeline-hours"></div>
+                    </div>
+                    <div class="timeline-body" id="timeline-body" aria-live="polite">
+                        <p class="resumen-placeholder">Cargando agenda…</p>
+                    </div>
+                </div>
+            </div>
+            <p class="muted small mt-1">Arrastra las citas en intervalos de 15 minutos para ajustar su horario.</p>
+        </article>
+        <article class="card card-dark next-card" id="next-card" data-state="loading">
+            <p class="card-label">SIGUIENTE CITA</p>
+            <div class="next-up-box">
+                <p class="next-up-time" id="next-up-countdown">Buscando citas…</p>
+                <h2 class="next-up-title" id="next-up-title">Cargando siguiente cita</h2>
+                <p id="next-up-reason" class="next-reason"></p>
+                <div class="next-up-meta" id="next-up-meta"></div>
+                <div class="next-up-actions">
+                    <button class="btn btn-dark-sm" id="next-up-shift" type="button" hidden>+15 min</button>
+                    <button class="btn btn-light-sm" id="next-up-open" type="button" hidden>Abrir</button>
+                    <button class="btn btn-outline-light btn-sm" id="next-up-later" type="button" hidden>Más tarde</button>
+                </div>
+            </div>
+            <p class="next-up-later-label">Más tarde</p>
+            <div class="next-up-list" id="next-up-list"></div>
+        </article>
+    </section>
+
+    <section class="bento resumen-lower-grid">
+        <article class="card resumen-lower-card" data-state="loading">
+            <div class="card-head"><div><p class="card-label">PROGRESO</p><h2>Estado de citas</h2></div></div>
+            <p class="progress-big" id="progress-big">Cargando progreso</p>
+            <div id="progress-bars" class="resumen-progress-bars"></div>
+            <svg class="wave-svg resumen-wave" id="progress-wave" viewBox="0 0 300 60" aria-hidden="true"></svg>
+        </article>
+        <article class="card resumen-lower-card resumen-teacher-card" data-state="loading"
+                 th:if="${rol != 'apoderado'}">
+            <div class="card-head resumen-teacher-head">
+                <div><p class="card-label">DOCENTES</p><h2>Carga docente</h2></div>
+                <label class="panel-teacher-search">
+                    <span class="sr">Buscar docente</span>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    <input id="teacher-search" class="pill-search" type="search" placeholder="Buscar..."
+                           aria-label="Buscar docente" aria-controls="teacher-list" autocomplete="off">
+                </label>
+            </div>
+            <div id="teacher-list" class="resumen-teacher-list" aria-live="polite"></div>
+        </article>
+        <article class="card card-dark resumen-lower-card resumen-map-card" data-state="loading"
+                 th:if="${rol != 'apoderado' and rol != 'docente'}">
+            <div class="card-head">
+                <div><p class="card-label">MAPA 2D</p><h2>Mapa 2D del colegio</h2></div>
+                <a class="btn btn-outline-light btn-sm" th:href="@{/mapa-2d}">Ampliar</a>
+            </div>
+            <div id="map-preview" class="resumen-map-preview" aria-live="polite">Cargando plano…</div>
+        </article>
+    </section>
+</main>
+<script th:src="@{/js/mapa-render.js(v=3)}" defer></script>
+<script th:src="@{/js/resumen.js(v=5)}" defer></script>
+</body>
+</html>

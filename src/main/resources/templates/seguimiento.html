@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Seguimiento | AulaCita</title>
+    <link rel="stylesheet" th:href="@{/css/talmo.css(v=22)}">
+    <script type="module">
+        import { mount } from "/js/seguimiento.js?v=6";
+        const initialize = () => {
+            const root = document.querySelector("[data-view-root='seguimiento']");
+            if (!root) return;
+            const cleanup = mount(root, { apiRequest: window.apiRequest });
+            window.addEventListener("pagehide", cleanup, { once: true });
+        };
+        if (document.readyState === "complete") initialize();
+        else window.addEventListener("load", initialize, { once: true });
+    </script>
+</head>
+<body>
+<div th:replace="~{fragments/topbar :: topbar('seguimiento')}"></div>
+<main class="page" data-view-root="seguimiento">
+    <section class="phead"><div class="phead__text"><p class="eyebrow">TABLERO</p>
+            <h1 class="phead__title">Seguimiento</h1>
+            <p>Gestiona el ciclo de atención, las notas y los compromisos de cada caso.</p>
+        </div>
+    </section>
+    <div id="notice" class="alert" hidden role="status" style="margin-bottom:14px"></div>
+    <nav class="chip-row followup-tabs" id="followup-tabs" aria-label="Vistas de seguimiento">
+        <button class="chip active" type="button" data-view="board">Kanban</button>
+        <button class="chip" type="button" data-view="list">Lista</button>
+        <button class="chip" type="button" data-view="cases">Casos</button>
+        <button class="chip" type="button" data-view="tasks">Tareas internas</button>
+    </nav>
+    <section data-view-panel="board">
+        <p class="small muted">Arrastra entre columnas siguiendo las transiciones permitidas. Las citas completadas requieren que su horario haya concluido.</p>
+        <div class="kanban" id="kanban"></div>
+        <details class="card terminal-list"><summary>Citas terminales</summary><ul id="terminal-list"></ul></details>
+    </section>
+    <section class="card" data-view-panel="list" hidden><h2>Lista de citas</h2><ul id="appointment-list" class="followup-list"></ul></section>
+    <section data-view-panel="cases" hidden>
+        <div class="row between"><h2>Casos y notas</h2><button class="btn btn--dark" id="new-case" type="button">+ Nuevo caso</button></div>
+        <div id="case-list" class="followup-case-list"></div>
+    </section>
+    <section data-view-panel="tasks" hidden>
+        <div class="row between"><h2>Tareas internas</h2><button class="btn btn--dark" id="new-task" type="button">+ Nueva tarea</button></div>
+        <div id="task-list" class="followup-case-list"></div>
+    </section>
+<div id="case-modal" class="modal-backdrop" hidden>
+    <section class="modal-dialog" role="dialog" aria-modal="true">
+        <div class="modal-header"><div><p class="eyebrow">SEGUIMIENTO</p><h2>Nuevo caso</h2></div>
+            <button class="modal-close" id="case-close" type="button" aria-label="Cerrar">×</button></div>
+        <form id="case-form" class="modal-body" style="display:grid;gap:12px">
+            <div class="field"><label>Estudiante *</label><select name="estudianteId" id="case-student" required></select></div>
+            <div class="field"><label>Título *</label><input name="titulo" maxlength="160" required></div>
+            <div class="field"><label>Fecha límite</label><input name="fechaLimite" type="date"></div>
+            <div class="modal-footer" style="padding:0"><button class="btn btn-primary">Crear caso</button></div>
+        </form>
+    </section>
+</div>
+</main>
+</body>
+</html>

@@ -6,7 +6,20 @@
 .\mvnw.cmd test
 ```
 
-Incluye pruebas unitarias de hash BCrypt, rate limiting de login, y disponibilidad para fecha pasada/sin ventanas. No requieren una base de datos.
+Incluye pruebas unitarias y pruebas MockMvc de acceso por rol a las nueve vistas. No requieren una base de datos; las pruebas MockMvc no sustituyen las pruebas CRUD contra SQL Server.
+
+## Cuentas locales de demostración
+
+Para crear o restablecer las cuentas demo al iniciar la aplicación en una base local vacía o de pruebas, active `AULACITA_DEMO_CREDENTIALS=true`. El sembrador crea las relaciones mínimas necesarias para que docente y apoderado accedan a sus módulos. No active esta opción en producción.
+
+| Usuario de inicio de sesión | Rol | Contraseña local |
+|---|---|---|
+| `admin@aulacita.demo` | Administrador | `AulaCitaDemo2026!` |
+| `secretaria@aulacita.demo` | Secretaría | `AulaCitaDemo2026!` |
+| `docente1@aulacita.demo` | Docente | `AulaCitaDemo2026!` |
+| `apoderado1@aulacita.demo` | Apoderado | `AulaCitaDemo2026!` |
+
+El sembrador guarda únicamente hashes BCrypt. Al activar la opción, las credenciales de esas cuatro cuentas se restablecen al valor local documentado.
 
 ## Preparación de las pruebas integrales
 

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Equipo | AulaCita</title>
+    <link rel="stylesheet" th:href="@{/css/talmo.css(v=22)}">
+    <script type="module">
+        import { mount } from "/js/equipo.js?v=7";
+        const initialize = () => {
+            const root = document.getElementById("team-root");
+            if (!root) return;
+            const cleanup = mount(root, { apiRequest: window.apiRequest });
+            window.addEventListener("pagehide", cleanup, { once: true });
+        };
+        if (document.readyState === "complete") initialize();
+        else window.addEventListener("load", initialize, { once: true });
+    </script>
+</head>
+<body>
+<div th:replace="~{fragments/topbar :: topbar('equipo')}"></div>
+<main class="page" id="team-root">
+    <section class="phead">
+        <div class="phead__text"><p class="eyebrow">PERSONAL</p><h1 class="phead__title">Equipo</h1>
+            <p class="sub" id="team-sub">Directorio y disponibilidad semanal</p></div>
+        <div class="phead__actions"><button id="member-new" class="btn btn-primary" type="button">+ Nuevo usuario</button>
+            <a class="btn btn-ghost" th:href="@{/gestion}">Gestión Escolar</a></div>
+    </section>
+    <div id="team-notice" class="alert" hidden role="status" style="margin-bottom:14px"></div>
+    <section class="card team-filter-card" style="margin-bottom:16px">
+        <div class="team-filters">
+            <label>Buscar<input id="team-search" type="search" placeholder="Nombre o correo"></label>
+            <label>Rol<select id="team-role"><option value="">Todos los roles</option>
+                <option>Docente</option><option>Coordinador</option><option>Director</option><option>Secretaria</option>
+                <option>Administrador</option><option>SuperAdministrador</option></select></label>
+            <label>Nivel<select id="team-level"><option value="">Todos los niveles</option>
+                <option>INICIAL</option><option>PRIMARIA</option><option>SECUNDARIA</option></select></label>
+            <label>Estado<select id="team-active"><option value="">Todos</option><option value="true">Activo</option><option value="false">Inactivo</option></select></label>
+        </div>
+    </section>
+    <section class="team-grid" id="team-grid" aria-live="polite"></section>
+<dialog id="member-dialog" class="team-dialog">
+    <form id="member-form" method="dialog" class="card" style="padding:22px;min-width:min(620px,90vw)">
+        <div class="row" style="justify-content:space-between"><h2 id="member-title">Nuevo usuario</h2>
+            <button type="button" class="btn btn-ghost" data-close="member-dialog" aria-label="Cerrar">×</button></div>
+        <input id="member-id" type="hidden">
+        <div class="form-grid team-form-grid">
+            <label>Correo<input id="member-email" type="email" required maxlength="254"></label>
+            <label id="password-wrap">Contraseña inicial<input id="member-password" type="password" minlength="12" maxlength="72"></label>
+            <label>Nombres<input id="member-first" required maxlength="80"></label>
+            <label>Apellido paterno<input id="member-last" required maxlength="60"></label>
+            <label>Apellido materno<input id="member-mother" maxlength="60"></label>
+            <label>Rol<select id="member-role" required><option>Docente</option><option>Apoderado</option>
+                <option th:if="${currentRole == 'SUPERADMINISTRADOR'}">Coordinador</option>
+                <option th:if="${currentRole == 'SUPERADMINISTRADOR'}">Director</option>
+                <option th:if="${currentRole == 'SUPERADMINISTRADOR'}">Secretaria</option>
+                <option th:if="${currentRole == 'SUPERADMINISTRADOR'}">Administrador</option></select></label>
+            <label>Teléfono<input id="member-phone" maxlength="30"></label>
+            <label>Tipo de documento<input id="member-document-type" maxlength="20"></label>
+            <label>Documento<input id="member-document" maxlength="30"></label>
+            <label>Nivel operativo<select id="member-level"><option value="">Sin asignar</option>
+                <option>INICIAL</option><option>PRIMARIA</option><option>SECUNDARIA</option></select></label>
+            <label>Área<input id="member-area" maxlength="80"></label>
+            <label>Aula base (ID)<input id="member-room" type="number" min="1"></label>
+            <label id="active-wrap">Estado<select id="member-active"><option value="true">Activo</option><option value="false">Inactivo</option></select></label>
+        </div>
+        <div class="row mt-2" style="justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-ghost" data-close="member-dialog">Cancelar</button>
+            <button class="btn btn--dark" type="submit">Guardar</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="detail-dialog" class="team-dialog">
+    <section class="card" style="padding:22px;min-width:min(620px,90vw)">
+        <div class="row" style="justify-content:space-between"><h2 id="detail-title">Disponibilidad</h2>
+            <button type="button" class="btn btn-ghost" data-close="detail-dialog" aria-label="Cerrar">×</button></div>
+        <div id="member-detail"></div>
+        <form id="availability-form" class="form-grid team-form-grid mt-2">
+            <label>Día<select id="availability-day"><option value="1">Lunes</option><option value="2">Martes</option>
+                <option value="3">Miércoles</option><option value="4">Jueves</option><option value="5">Viernes</option>
+                <option value="6">Sábado</option><option value="7">Domingo</option></select></label>
+            <label>Desde<input id="availability-from" type="time" required></label>
+            <label>Hasta<input id="availability-to" type="time" required></label>
+            <label>Duración (min)<input id="availability-duration" type="number" min="5" max="240" value="30" required></label>
+            <label>Válido desde<input id="availability-start-date" type="date" required></label>
+            <label>Válido hasta<input id="availability-end-date" type="date"></label>
+            <button class="btn btn--dark" type="submit">Añadir disponibilidad</button>
+        </form>
+    </section>
+</dialog>
+</main>
+</body>
+</html>

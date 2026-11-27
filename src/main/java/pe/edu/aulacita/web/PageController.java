@@ -32,6 +32,32 @@ public class PageController {
                 .orElse("");
     }
 
+    @ModelAttribute("userName")
+    public String userName(@AuthenticationPrincipal UserDetails user) {
+        if (user == null) return "Invitado";
+        String name = jdbc.query("""
+                SELECT CONCAT(Nombres, ' ', ApellidoPaterno)
+                FROM dbo.Usuario WHERE Correo = ?
+                """, rs -> rs.next() ? rs.getString(1) : null, user.getUsername());
+        return name == null ? user.getUsername() : name;
+    }
+
+    @ModelAttribute("userInitials")
+    public String userInitials(@AuthenticationPrincipal UserDetails user) {
+        String name = userName(user);
+        return name.split("\\s+").length > 1
+                ? name.substring(0, 1) + name.split("\\s+")[1].substring(0, 1)
+                : name.substring(0, Math.min(2, name.length()));
+    }
+
+    @ModelAttribute("institucionNombre")
+    public String institucionNombre() {
+        String name = jdbc.query("""
+                SELECT NombreInstitucion FROM dbo.InstitucionConfig WHERE IdConfig = 1
+                """, rs -> rs.next() ? rs.getString(1) : null);
+        return name == null ? "AulaCita" : name;
+    }
+
     @GetMapping("/")
     public String home() {
         return "inicio";
@@ -68,7 +94,8 @@ public class PageController {
         return "gestion";
     }
 
-    @GetMapping("/panel")
+    @GetMapping({"/panel", "/resumen"})
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR','SECRETARIA','DOCENTE','APODERADO')")
     public String panel(@AuthenticationPrincipal UserDetails user, Model model) {
         String role = user.getAuthorities().stream().findFirst()
                 .map(authority -> authority.getAuthority().replaceFirst("^ROLE_", ""))
@@ -83,13 +110,43 @@ public class PageController {
         model.addAttribute("nombre", displayName);
         model.addAttribute("rol", role.toLowerCase(Locale.ROOT));
         model.addAttribute("metricas", dashboard.metrics(user.getUsername(), role));
-        return "panel";
+        return "resumen";
     }
 
     @GetMapping("/citas")
     @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR','SECRETARIA','DOCENTE','APODERADO')")
     public String appointments() {
         return "citas";
+    }
+
+    @GetMapping("/planificador")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR','SECRETARIA','DOCENTE')")
+    public String planner() {
+        return "planificador";
+    }
+
+    @GetMapping({"/mapa", "/mapa-2d"})
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR','SECRETARIA')")
+    public String map() {
+        return "mapa";
+    }
+
+    @GetMapping("/calendario")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR','SECRETARIA','DOCENTE','APODERADO')")
+    public String calendar() {
+        return "calendario";
+    }
+
+    @GetMapping("/seguimiento")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR','SECRETARIA','DOCENTE')")
+    public String tasks() {
+        return "seguimiento";
+    }
+
+    @GetMapping("/equipo")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR')")
+    public String team() {
+        return "equipo";
     }
 
     @GetMapping("/notificaciones")

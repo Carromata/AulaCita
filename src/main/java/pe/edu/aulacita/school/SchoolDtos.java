@@ -65,7 +65,7 @@ public final class SchoolDtos {
             @NotBlank @Size(max = 80) String firstName,
             @NotBlank @Size(max = 60) String lastName,
             @Size(max = 60) String motherLastName,
-            @NotBlank @Pattern(regexp = "Administrador|Secretaria|Director|Docente|Apoderado") String role,
+            @NotBlank @Pattern(regexp = "Administrador|Secretaria|Director|Coordinador|Docente|Apoderado") String role,
             @Size(max = 30) String phone,
             @Size(max = 20) String documentType,
             @Size(max = 30) String documentNumber) {
@@ -75,7 +75,7 @@ public final class SchoolDtos {
             @NotBlank @Size(max = 80) String firstName,
             @NotBlank @Size(max = 60) String lastName,
             @Size(max = 60) String motherLastName,
-            @NotBlank @Pattern(regexp = "Administrador|Secretaria|Director|Docente|Apoderado") String role,
+            @NotBlank @Pattern(regexp = "Administrador|Secretaria|Director|Coordinador|Docente|Apoderado") String role,
             Boolean active,
             @Size(max = 30) String phone,
             @Size(max = 20) String documentType,

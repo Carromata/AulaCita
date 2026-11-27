@@ -26,6 +26,7 @@ import static pe.edu.aulacita.appointments.AppointmentDtos.*;
 public class AppointmentService {
     private static final ZoneId SCHOOL_ZONE = ZoneId.of("America/Lima");
     private static final Set<String> ACTIVE_STATES = Set.of("Pendiente", "Confirmada");
+    private static final Set<String> STAFF_ROLES = Set.of("ADMINISTRADOR", "SUPERADMINISTRADOR", "SECRETARIA");
     private final JdbcTemplate jdbc;
     private final NotificationService notifications;
 
@@ -107,8 +108,26 @@ public class AppointmentService {
     }
 
     public List<AvailableSlot> availableSlots(int teacherId, LocalDate date, String email, String role, Integer relationId) {
+        return availableSlots(teacherId, date, email, role, relationId, null);
+    }
+
+    public List<AvailableSlot> availableSlots(int teacherId, LocalDate date, String email, String role,
+                                              Integer relationId, Integer spaceId) {
         if (date == null || date.isBefore(LocalDate.now(SCHOOL_ZONE))) {
             throw new AppointmentException(HttpStatus.BAD_REQUEST, "La fecha debe ser hoy o una fecha futura.");
+        }
+        if (spaceId != null) {
+            if (!STAFF_ROLES.contains(role)) {
+                throw new AppointmentException(HttpStatus.FORBIDDEN,
+                        "Solo el personal autorizado puede consultar horarios para un espacio específico.");
+            }
+            Integer availableRoom = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM dbo.Aula
+                    WHERE IdAula = ? AND Activo = 1 AND EstadoOperativo = 'OPERATIVO'
+                    """, Integer.class, spaceId);
+            if (availableRoom == null || availableRoom == 0) {
+                throw conflict("El espacio seleccionado no está operativo para citas presenciales.");
+            }
         }
         if ("DOCENTE".equals(role)) {
             permittedTeacherId(email, role, teacherId);
@@ -132,7 +151,7 @@ public class AppointmentService {
             }
             checkedRelation = ownedRelation;
         }
-        return buildSlots(teacherId, date, checkedRelation);
+        return buildSlots(teacherId, date, checkedRelation, spaceId);
     }
 
     @Transactional
@@ -291,6 +310,19 @@ public class AppointmentService {
         return new BlockView(id, teacherId, request.date(), request.startTime(), request.endTime(), request.reason().trim());
     }
 
+    @Transactional
+    public void deleteBlock(String email, String role, int id) {
+        Integer teacherId = "DOCENTE".equals(role) ? permittedTeacherId(email, role, null) : null;
+        int deleted = jdbc.update("""
+                DELETE FROM dbo.BloqueoDocente
+                WHERE IdBloqueo = ? AND (? IS NULL OR IdDocente = ?)
+                """, id, teacherId, teacherId);
+        if (deleted != 1) {
+            throw new AppointmentException(HttpStatus.NOT_FOUND,
+                    "El bloqueo no existe o no está dentro de tus permisos.");
+        }
+    }
+
     public List<AvailabilityView> myAvailability(String email, String role) {
         Integer teacherId = role.equals("DOCENTE") ? permittedTeacherId(email, role, null) : null;
         String sql = """
@@ -358,8 +390,14 @@ public class AppointmentService {
     }
 
     public List<AppointmentView> appointments(String email, String role, int page, int size) {
+        return appointmentPage(email, role, page, size, null, null, null, null, null, null).items();
+    }
+
+    public AppointmentPage appointmentPage(String email, String role, int page, int size, LocalDate dateFrom,
+                                           LocalDate dateTo, String status, String modality, Integer teacherId,
+                                           String search) {
         int userId = userId(email);
-        String sql = """
+        String from = """
                 SELECT c.IdCita, c.CodigoCita, c.IdEstudianteApoderado, c.IdDocente,
                        CONCAT(e.Nombres, ' ', e.ApellidoPaterno, COALESCE(' ' + e.ApellidoMaterno, '')) AS Estudiante,
                        CONCAT(ua.Nombres, ' ', ua.ApellidoPaterno) AS Apoderado,
@@ -377,16 +415,99 @@ public class AppointmentService {
                 """;
         List<Object> args = new ArrayList<>();
         if ("APODERADO".equals(role)) {
-            sql += " AND a.IdUsuario = ?";
+            from += " AND a.IdUsuario = ?";
             args.add(userId);
         } else if ("DOCENTE".equals(role)) {
-            sql += " AND d.IdUsuario = ?";
+            from += " AND d.IdUsuario = ?";
             args.add(userId);
+        } else if (!STAFF_ROLES.contains(role)) {
+            from += " AND 1 = 0";
         }
-        sql += " ORDER BY c.Fecha DESC, c.HoraInicio DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
-        args.add(page * size);
-        args.add(size);
-        return jdbc.query(sql, (rs, row) -> toAppointment(rs), args.toArray());
+        if (dateFrom != null) {
+            from += " AND c.Fecha >= ?";
+            args.add(dateFrom);
+        }
+        if (dateTo != null) {
+            from += " AND c.Fecha <= ?";
+            args.add(dateTo);
+        }
+        if (status != null && !status.isBlank()) {
+            from += " AND ec.Nombre = ?";
+            args.add(status.trim());
+        }
+        if (modality != null && !modality.isBlank()) {
+            from += " AND c.Modalidad = ?";
+            args.add(modality.trim().toUpperCase(Locale.ROOT));
+        }
+        if (teacherId != null) {
+            from += " AND c.IdDocente = ?";
+            args.add(teacherId);
+        }
+        if (search != null && !search.isBlank()) {
+            String pattern = "%" + search.trim() + "%";
+            from += """
+                     AND (c.CodigoCita LIKE ? OR e.Nombres LIKE ? OR e.ApellidoPaterno LIKE ?
+                          OR ua.Nombres LIKE ? OR ua.ApellidoPaterno LIKE ?
+                          OR ud.Nombres LIKE ? OR ud.ApellidoPaterno LIKE ? OR c.Motivo LIKE ?)
+                    """;
+            args.addAll(java.util.Collections.nCopies(8, pattern));
+        }
+        long total = jdbc.queryForObject("SELECT COUNT_BIG(*) " + from.substring(from.indexOf("FROM")),
+                Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(page * size);
+        pageArgs.add(size);
+        List<AppointmentView> items = jdbc.query(from
+                        + " ORDER BY c.Fecha DESC, c.HoraInicio DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (rs, row) -> toAppointment(rs), pageArgs.toArray());
+        int pages = total == 0 ? 0 : (int) ((total + size - 1) / size);
+        return new AppointmentPage(items, page, size, total, pages);
+    }
+
+    public AppointmentDetail appointmentDetail(String email, String role, int appointmentId) {
+        AppointmentView appointment = requireAppointment(appointmentId);
+        checkOwnerOrStaff(userId(email), role, appointmentId);
+        AppointmentDetail detail = jdbc.query("""
+                SELECT c.ComentarioAdicional, c.MotivoCancelacion, a.Nombre AS Espacio,
+                       c.FechaRegistro
+                FROM dbo.Cita c
+                LEFT JOIN dbo.Aula a ON a.IdAula = COALESCE(c.IdAula,
+                    (SELECT IdAula FROM dbo.Docente WHERE IdDocente = c.IdDocente))
+                WHERE c.IdCita = ?
+                """, rs -> {
+            if (!rs.next()) {
+                throw new AppointmentException(HttpStatus.NOT_FOUND, "No se encontró la cita.");
+            }
+            LocalDateTime registeredAt = rs.getObject("FechaRegistro", LocalDateTime.class);
+            return new AppointmentDetail(appointment, rs.getString("ComentarioAdicional"),
+                    rs.getString("MotivoCancelacion"), rs.getString("Espacio"),
+                    registeredAt == null ? null : registeredAt.toString(), List.of());
+        }, appointmentId);
+        return new AppointmentDetail(detail.appointment(), detail.comment(), detail.cancellationReason(),
+                detail.room(), detail.registeredAt(), history(email, role, appointmentId));
+    }
+
+    @Transactional
+    public AppointmentView updateAppointment(String email, String role, int appointmentId,
+                                             AppointmentUpdateRequest request) {
+        int actor = userId(email);
+        AppointmentView current = requireAppointment(appointmentId);
+        checkOwnerOrStaff(actor, role, appointmentId);
+        if (!ACTIVE_STATES.contains(current.status())) {
+            throw conflict("Solo se pueden editar citas pendientes o confirmadas.");
+        }
+        int changed = jdbc.update("""
+                UPDATE dbo.Cita
+                SET Motivo = ?, ComentarioAdicional = ?, FechaActualizacion = SYSUTCDATETIME()
+                WHERE IdCita = ? AND Activo = 1 AND VersionFila = ? AND IdEstadoCita = ?
+                """, request.reason().trim(), request.comment() == null ? null : request.comment().trim(),
+                appointmentId, parseVersion(request.version()), stateId(current.status()));
+        if (changed != 1) {
+            throw conflict("La cita cambió desde que se abrió. Actualice la página e intente nuevamente.");
+        }
+        history(appointmentId, actor, "DATOS_ACTUALIZADOS", current.status(), current.status(),
+                "Se actualizaron el motivo y el comentario.");
+        return requireAppointment(appointmentId);
     }
 
     @Transactional
@@ -467,6 +588,192 @@ public class AppointmentService {
     }
 
     @Transactional
+    public AppointmentView shift(String email, String role, int appointmentId, ShiftRequest request) {
+        if ("APODERADO".equals(role)) {
+            throw new AppointmentException(HttpStatus.FORBIDDEN,
+                    "Los apoderados no pueden mover citas; usa reprogramar.");
+        }
+        int actor = userId(email);
+        AppointmentView current = requireAppointment(appointmentId);
+        checkOwnerOrStaff(actor, role, appointmentId);
+        if (!ACTIVE_STATES.contains(current.status())) {
+            throw conflict("No se puede mover una cita finalizada o cancelada.");
+        }
+        if (!current.date().atTime(current.startTime()).atZone(SCHOOL_ZONE)
+                .isAfter(java.time.ZonedDateTime.now(SCHOOL_ZONE))) {
+            throw conflict("No se puede mover una cita que ya inició.");
+        }
+        int minutes = request.minutes();
+        if (minutes == 0 || minutes % 15 != 0) {
+            throw new AppointmentException(HttpStatus.BAD_REQUEST,
+                    "El desplazamiento debe ser múltiplo de 15 minutos.");
+        }
+        LocalDate newDate = request.date() != null ? request.date() : current.date();
+        if (newDate.isBefore(current.date())
+                || !newDate.atTime(current.startTime()).atZone(SCHOOL_ZONE)
+                .isAfter(java.time.ZonedDateTime.now(SCHOOL_ZONE))) {
+            throw new AppointmentException(HttpStatus.BAD_REQUEST,
+                    "La nueva fecha debe ser hoy o futura.");
+        }
+        long duration = java.time.Duration.between(current.startTime(), current.endTime()).toMinutes();
+        java.time.LocalDateTime base = current.date().atTime(current.startTime());
+        java.time.LocalDateTime shiftedStart = base.plusMinutes(minutes);
+        java.time.LocalDateTime shiftedEnd = shiftedStart.plusMinutes(duration);
+        if (!shiftedStart.toLocalDate().equals(newDate) || !shiftedEnd.toLocalDate().equals(newDate)) {
+            throw new AppointmentException(HttpStatus.BAD_REQUEST,
+                    "El movimiento cruza la medianoche; usa reprogramar.");
+        }
+        LocalTime newStart = shiftedStart.toLocalTime();
+        LocalTime newEnd = shiftedEnd.toLocalTime();
+        Integer relationId = jdbc.query("""
+                SELECT IdEstudianteApoderado FROM dbo.Cita WHERE IdCita = ?
+                """, rs -> rs.next() ? rs.getInt(1) : null, appointmentId);
+        if (!isSlotFreeExcluding(appointmentId, current.teacherId(), newDate, newStart, newEnd,
+                relationId == null ? -1 : relationId)) {
+            throw conflict("El nuevo horario se cruza con otra cita del docente o de la familia.");
+        }
+        if (jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.BloqueoDocente
+                WHERE IdDocente = ? AND Inicio < ? AND Fin > ?
+                """, Integer.class, current.teacherId(),
+                newDate.atTime(newEnd), newDate.atTime(newStart)) > 0) {
+            throw conflict("El docente tiene un bloqueo durante ese horario.");
+        }
+        byte[] version = parseVersion(request.version());
+        int state = stateId(current.status());
+        int changed = jdbc.update("""
+                UPDATE dbo.Cita
+                SET Fecha = ?, HoraInicio = ?, HoraFin = ?, FechaActualizacion = SYSUTCDATETIME()
+                WHERE IdCita = ? AND VersionFila = ? AND IdEstadoCita = ?
+                """, newDate, newStart, newEnd, appointmentId, version, state);
+        if (changed != 1) {
+            throw conflict("La cita cambió desde que se abrió. Actualice la página e intente nuevamente.");
+        }
+        history(appointmentId, actor, "DESPLAZADA", current.status(), current.status(),
+                String.format("Movida %d minutos → %s %s–%s", minutes, newDate, newStart, newEnd));
+        notifications.appointmentEvent(appointmentId, actor, "Cita reprogramada (ajuste de horario)", "CITA",
+                true, true, false);
+        return requireAppointment(appointmentId);
+    }
+
+    @Transactional
+    public AppointmentView updateSchedule(String email, String role, int appointmentId, HorarioRequest request) {
+        if ("APODERADO".equals(role)) {
+            throw new AppointmentException(HttpStatus.FORBIDDEN,
+                    "Los apoderados no pueden modificar directamente el horario de una cita.");
+        }
+        AppointmentView current = requireAppointment(appointmentId);
+        checkOwnerOrStaff(userId(email), role, appointmentId);
+        if (!ACTIVE_STATES.contains(current.status())) {
+            throw conflict("Solo se puede modificar el horario de una cita pendiente o confirmada.");
+        }
+        if (!current.date().atTime(current.startTime()).atZone(SCHOOL_ZONE)
+                .isAfter(java.time.ZonedDateTime.now(SCHOOL_ZONE))) {
+            throw conflict("No se puede modificar el horario de una cita que ya inició.");
+        }
+        if (request.horaInicio() == null || request.horaFin() == null
+                || !request.horaInicio().isBefore(request.horaFin())
+                || request.horaInicio().isBefore(LocalTime.of(8, 0))
+                || request.horaFin().isAfter(LocalTime.of(19, 0))
+                || java.time.Duration.between(request.horaInicio(), request.horaFin()).toMinutes() < 5
+                || java.time.Duration.between(request.horaInicio(), request.horaFin()).toMinutes() > 240) {
+            throw new AppointmentException(HttpStatus.BAD_REQUEST, "El nuevo horario no es válido.");
+        }
+        long startDelta = java.time.Duration.between(current.startTime(), request.horaInicio()).toMinutes();
+        long endDelta = java.time.Duration.between(current.endTime(), request.horaFin()).toMinutes();
+        boolean move = startDelta == endDelta && Math.abs(startDelta) == 15;
+        boolean resize = startDelta == 0 && Math.abs(endDelta) == 15;
+        if (!move && !resize) {
+            throw new AppointmentException(HttpStatus.BAD_REQUEST,
+                    "El horario solo puede moverse o ajustarse en intervalos de 15 minutos.");
+        }
+        if (!isSlotFreeExcluding(appointmentId, current.teacherId(), current.date(),
+                request.horaInicio(), request.horaFin(), current.studentGuardianRelationId())) {
+            throw conflict("El horario se cruza con otra cita del docente o de la familia.");
+        }
+        Integer roomId = jdbc.query("""
+                SELECT COALESCE(c.IdAula, d.IdAula)
+                FROM dbo.Cita c JOIN dbo.Docente d ON d.IdDocente = c.IdDocente
+                WHERE c.IdCita = ?
+                """, rs -> rs.next() ? (Integer) rs.getObject(1) : null, appointmentId);
+        if (roomId != null && jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.Cita c
+                JOIN dbo.EstadoCita ec ON ec.IdEstadoCita = c.IdEstadoCita
+                WHERE c.IdCita <> ? AND c.Activo = 1 AND c.Fecha = ?
+                  AND ec.Nombre IN (N'Pendiente', N'Confirmada')
+                  AND COALESCE(c.IdAula, (SELECT IdAula FROM dbo.Docente WHERE IdDocente = c.IdDocente)) = ?
+                  AND c.HoraInicio < ? AND c.HoraFin > ?
+                """, Integer.class, appointmentId, current.date(), roomId,
+                request.horaFin(), request.horaInicio()) > 0) {
+            throw conflict("El ambiente ya está reservado durante ese horario.");
+        }
+        if (jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.BloqueoDocente
+                WHERE IdDocente = ? AND Inicio < ? AND Fin > ?
+                """, Integer.class, current.teacherId(),
+                current.date().atTime(request.horaFin()), current.date().atTime(request.horaInicio())) > 0) {
+            throw conflict("El docente tiene un bloqueo durante ese horario.");
+        }
+        byte[] version = parseVersion(request.version());
+        int changed = jdbc.update("""
+                UPDATE dbo.Cita
+                SET HoraInicio = ?, HoraFin = ?, FechaActualizacion = SYSUTCDATETIME()
+                WHERE IdCita = ? AND VersionFila = ? AND IdEstadoCita = ?
+                """, request.horaInicio(), request.horaFin(), appointmentId, version, stateId(current.status()));
+        if (changed != 1) {
+            throw conflict("La cita cambió desde que se abrió. Actualice la página e intente nuevamente.");
+        }
+        history(appointmentId, userId(email), "HORARIO_ACTUALIZADO", current.status(), current.status(),
+                String.format("Horario actualizado a %s–%s", request.horaInicio(), request.horaFin()));
+        notifications.appointmentEvent(appointmentId, userId(email), "Horario de cita actualizado", "CITA",
+                true, true, false);
+        return requireAppointment(appointmentId);
+    }
+
+    @Transactional
+    public AppointmentView transitionStatus(String email, String role, int appointmentId, EstadoRequest request) {
+        int actor = userId(email);
+        AppointmentView current = requireAppointment(appointmentId);
+        checkOwnerOrStaff(actor, role, appointmentId);
+        String target = switch (request.estado().trim().toUpperCase(Locale.ROOT)) {
+            case "PENDIENTE" -> "Pendiente";
+            case "CONFIRMADA", "CONFIRMADO" -> "Confirmada";
+            case "EN_ATENCION", "EN ATENCIÓN", "EN ATENCION" -> "En atención";
+            case "COMPLETADA" -> "Completada";
+            default -> throw new AppointmentException(HttpStatus.BAD_REQUEST, "Estado de cita no válido.");
+        };
+        boolean allowed = switch (current.status()) {
+            case "Pendiente" -> "Confirmada".equals(target);
+            case "Confirmada" -> "En atención".equals(target);
+            case "En atención" -> "Completada".equals(target);
+            default -> false;
+        };
+        if (!allowed) throw conflict("La transición de estado solicitada no está permitida.");
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(SCHOOL_ZONE);
+        if ("En atención".equals(target)
+                && current.date().atTime(current.startTime()).atZone(SCHOOL_ZONE)
+                .isAfter(now.plusMinutes(ruleToleranceMinutes()))) {
+            throw conflict("La cita todavía no puede pasar a atención.");
+        }
+        if ("Completada".equals(target)
+                && current.date().atTime(current.endTime()).atZone(SCHOOL_ZONE).isAfter(now)) {
+            throw conflict("La cita todavía no ha terminado.");
+        }
+        AppointmentView changed = changeState(actor, appointmentId, request.version(), current.status(), target,
+                "ESTADO_ACTUALIZADO", request.observacion());
+        if ("Completada".equals(target)) {
+            jdbc.update("""
+                    IF NOT EXISTS (SELECT 1 FROM dbo.AsistenciaCita WHERE IdCita = ?)
+                        INSERT INTO dbo.AsistenciaCita (IdCita, Asistio, Observacion, RegistradoPorIdUsuario)
+                        VALUES (?, 1, ?, ?)
+                    """, appointmentId, appointmentId, request.observacion(), actor);
+        }
+        notifications.appointmentEvent(appointmentId, actor, "Estado de cita actualizado", "CITA",
+                false, true, false);
+        return changed;
+    }
+
+    @Transactional
     public AppointmentView registerAttendance(String email, String role, int appointmentId, AttendanceRequest request) {
         int actor = userId(email);
         AppointmentView current = requireAppointment(appointmentId);
@@ -474,9 +781,12 @@ public class AppointmentService {
         if (!"Confirmada".equals(current.status())) {
             throw conflict("La asistencia solo se registra para citas confirmadas.");
         }
-        if (current.date().atTime(current.endTime()).atZone(SCHOOL_ZONE)
-                .isAfter(java.time.ZonedDateTime.now(SCHOOL_ZONE))) {
-            throw conflict("La cita todavía no ha terminado según la hora de Lima.");
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(SCHOOL_ZONE);
+        if (current.date().atTime(current.startTime()).atZone(SCHOOL_ZONE)
+                .minusMinutes(ruleToleranceMinutes()).isAfter(now)
+                || current.date().atTime(current.endTime()).atZone(SCHOOL_ZONE)
+                .plusMinutes(ruleToleranceMinutes()).isBefore(now)) {
+            throw conflict("La asistencia solo se puede registrar dentro del intervalo permitido por la tolerancia institucional.");
         }
         byte[] version = parseVersion(request.version());
         String newState = request.attended() ? "Completada" : "No asistió";
@@ -507,9 +817,11 @@ public class AppointmentService {
                 rs.getString(4), rs.getObject(5, LocalDateTime.class).toInstant(ZoneOffset.UTC).toString()), appointmentId);
     }
 
-    private List<AvailableSlot> buildSlots(int teacherId, LocalDate date, Integer relationId) {
+    private List<AvailableSlot> buildSlots(int teacherId, LocalDate date, Integer relationId, Integer spaceId) {
         requireActiveTeacher(teacherId);
         int weekday = date.getDayOfWeek().getValue();
+        java.time.ZonedDateTime earliestBooking = java.time.ZonedDateTime.now(SCHOOL_ZONE)
+                .plusMinutes(minimumAdvanceMinutes());
         List<Map<String, Object>> windows = jdbc.queryForList("""
                 SELECT HoraInicio, HoraFin, DuracionMinutos
                 FROM dbo.DisponibilidadDocente
@@ -525,8 +837,8 @@ public class AppointmentService {
             int minutes = ((Number) window.get("DuracionMinutos")).intValue();
             for (LocalTime time = start; !time.plusMinutes(minutes).isAfter(end); time = time.plusMinutes(minutes)) {
                 LocalTime finish = time.plusMinutes(minutes);
-                if (date.atTime(time).atZone(SCHOOL_ZONE).isAfter(java.time.ZonedDateTime.now(SCHOOL_ZONE))
-                        && isSlotFree(teacherId, date, time, finish, relationId == null ? -1 : relationId)) {
+                if (date.atTime(time).atZone(SCHOOL_ZONE).isAfter(earliestBooking)
+                        && isSlotFree(teacherId, date, time, finish, relationId == null ? -1 : relationId, spaceId)) {
                     slots.add(new AvailableSlot(date, time, finish));
                 }
             }
@@ -535,14 +847,20 @@ public class AppointmentService {
     }
 
     private void validateReservation(String email, String role, BookingRequest request) {
+        int minimumAdvance = minimumAdvanceMinutes();
         if (request.date() == null || request.startTime() == null
                 || !request.date().atTime(request.startTime()).atZone(SCHOOL_ZONE)
-                .isAfter(java.time.ZonedDateTime.now(SCHOOL_ZONE))) {
-            throw new AppointmentException(HttpStatus.BAD_REQUEST, "Solo se permiten reservas futuras en hora de Lima.");
+                .isAfter(java.time.ZonedDateTime.now(SCHOOL_ZONE).plusMinutes(minimumAdvance))) {
+            throw new AppointmentException(HttpStatus.BAD_REQUEST,
+                    "La reserva debe respetar la anticipación mínima institucional en hora de Lima.");
         }
         String modality = request.modality().toUpperCase(Locale.ROOT);
         if (!Set.of("PRESENCIAL", "VIRTUAL").contains(modality)) {
             throw new AppointmentException(HttpStatus.BAD_REQUEST, "La modalidad debe ser PRESENCIAL o VIRTUAL.");
+        }
+        if (request.spaceId() != null && !"PRESENCIAL".equals(modality)) {
+            throw new AppointmentException(HttpStatus.BAD_REQUEST,
+                    "Solo una cita presencial puede reservar un espacio.");
         }
         Integer allowed;
         if ("APODERADO".equals(role)) {
@@ -585,6 +903,30 @@ public class AppointmentService {
             throw new AppointmentException(HttpStatus.FORBIDDEN, "No tiene permiso para reservar por ese estudiante.");
         }
         requireActiveTeacher(request.teacherId());
+        if ("PRESENCIAL".equals(modality) && request.spaceId() != null) {
+            if (!STAFF_ROLES.contains(role)) {
+                throw new AppointmentException(HttpStatus.FORBIDDEN,
+                        "Solo el personal autorizado puede asignar un espacio específico.");
+            }
+            Integer availableRoom = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM dbo.Aula
+                    WHERE IdAula = ? AND Activo = 1 AND EstadoOperativo = 'OPERATIVO'
+                    """, Integer.class, request.spaceId());
+            if (availableRoom == null || availableRoom == 0) {
+                throw conflict("El espacio seleccionado no está operativo para citas presenciales.");
+            }
+        } else if ("PRESENCIAL".equals(modality)) {
+            Integer unavailableRoom = jdbc.query("""
+                    SELECT CASE WHEN a.IdAula IS NULL
+                                      OR (a.Activo = 1 AND a.EstadoOperativo = 'OPERATIVO')
+                                THEN 0 ELSE 1 END
+                    FROM dbo.Docente d LEFT JOIN dbo.Aula a ON a.IdAula = d.IdAula
+                    WHERE d.IdDocente = ?
+                    """, rs -> rs.next() ? rs.getInt(1) : 0, request.teacherId());
+            if (unavailableRoom != null && unavailableRoom == 1) {
+                throw conflict("El espacio asignado al docente no está operativo para citas presenciales.");
+            }
+        }
         List<Map<String, Object>> windows = jdbc.queryForList("""
                 SELECT HoraInicio, HoraFin, DuracionMinutos
                 FROM dbo.DisponibilidadDocente
@@ -613,7 +955,7 @@ public class AppointmentService {
             throw conflict("El docente tiene disponibilidades superpuestas para ese turno; contacte a secretaría.");
         }
         if (!isSlotFree(request.teacherId(), request.date(), request.startTime(), requestedEnd,
-                request.studentGuardianRelationId())) {
+                request.studentGuardianRelationId(), request.spaceId())) {
             throw conflict("El horario ya no está disponible.");
         }
         if (jdbc.queryForObject("""
@@ -626,11 +968,17 @@ public class AppointmentService {
     }
 
     private boolean isSlotFree(int teacherId, LocalDate date, LocalTime start, LocalTime end, int relationId) {
+        return isSlotFree(teacherId, date, start, end, relationId, null);
+    }
+
+    private boolean isSlotFree(int teacherId, LocalDate date, LocalTime start, LocalTime end, int relationId,
+                               Integer requestedRoomId) {
         String sql = """
                 SELECT COUNT(*)
                 FROM dbo.Cita c
                 JOIN dbo.EstadoCita ec ON ec.IdEstadoCita = c.IdEstadoCita
                 JOIN dbo.EstudianteApoderado ea ON ea.IdEstudianteApoderado = c.IdEstudianteApoderado
+                JOIN dbo.Docente d ON d.IdDocente = c.IdDocente
                 WHERE c.Fecha = ? AND c.Activo = 1
                   AND ec.Nombre IN (N'Pendiente', N'Confirmada')
                   AND c.HoraInicio < ? AND c.HoraFin > ?
@@ -638,11 +986,51 @@ public class AppointmentService {
                       SELECT IdEstudiante FROM dbo.EstudianteApoderado WHERE IdEstudianteApoderado = ?
                   ) OR ea.IdApoderado = (
                       SELECT IdApoderado FROM dbo.EstudianteApoderado WHERE IdEstudianteApoderado = ?
-                  ))
+                  ) OR (? IS NULL AND (SELECT IdAula FROM dbo.Docente WHERE IdDocente = ?) IS NOT NULL
+                       AND COALESCE(c.IdAula, d.IdAula) = (SELECT IdAula FROM dbo.Docente WHERE IdDocente = ?))
+                  OR (? IS NOT NULL AND COALESCE(c.IdAula, d.IdAula) = ?))
                 """;
         int count = jdbc.queryForObject(sql, Integer.class, date, end, start,
-                teacherId, relationId, relationId);
+                teacherId, relationId, relationId, requestedRoomId, teacherId, teacherId,
+                requestedRoomId, requestedRoomId);
         return count == 0;
+    }
+
+    private boolean isSlotFreeExcluding(int excludeAppointmentId, int teacherId, LocalDate date,
+                                        LocalTime start, LocalTime end, int relationId) {
+        String sql = """
+                SELECT COUNT(*)
+                FROM dbo.Cita c
+                JOIN dbo.EstadoCita ec ON ec.IdEstadoCita = c.IdEstadoCita
+                JOIN dbo.EstudianteApoderado ea ON ea.IdEstudianteApoderado = c.IdEstudianteApoderado
+                JOIN dbo.Docente d ON d.IdDocente = c.IdDocente
+                WHERE c.Fecha = ? AND c.Activo = 1 AND c.IdCita <> ?
+                  AND ec.Nombre IN (N'Pendiente', N'Confirmada')
+                  AND c.HoraInicio < ? AND c.HoraFin > ?
+                  AND (c.IdDocente = ? OR ea.IdEstudiante = (
+                      SELECT IdEstudiante FROM dbo.EstudianteApoderado WHERE IdEstudianteApoderado = ?
+                  ) OR ea.IdApoderado = (
+                      SELECT IdApoderado FROM dbo.EstudianteApoderado WHERE IdEstudianteApoderado = ?
+                  ) OR (SELECT IdAula FROM dbo.Docente WHERE IdDocente = ?) IS NOT NULL
+                       AND COALESCE(c.IdAula, d.IdAula) = (SELECT IdAula FROM dbo.Docente WHERE IdDocente = ?))
+                """;
+        int count = jdbc.queryForObject(sql, Integer.class, date, excludeAppointmentId, end, start,
+                teacherId, relationId, relationId, teacherId, teacherId);
+        return count == 0;
+    }
+
+    private int ruleToleranceMinutes() {
+        Integer minutes = jdbc.queryForObject("""
+                SELECT ToleranciaMinutos FROM dbo.ReglaInstitucional WHERE IdRegla = 1
+                """, Integer.class);
+        return minutes == null ? 0 : minutes;
+    }
+
+    private int minimumAdvanceMinutes() {
+        Integer minutes = jdbc.queryForObject("""
+                SELECT AnticipacionMinimaMinutos FROM dbo.ReglaInstitucional WHERE IdRegla = 1
+                """, Integer.class);
+        return minutes == null ? 0 : minutes;
     }
 
     private void ensureNoOverlappingWindows(List<Map<String, Object>> windows) {
@@ -663,11 +1051,11 @@ public class AppointmentService {
         jdbc.update("""
                 INSERT INTO dbo.Cita
                     (IdEstudianteApoderado, IdDocente, IdEstadoCita, Fecha, HoraInicio, HoraFin,
-                     Modalidad, Motivo, ComentarioAdicional, RegistradoPorIdUsuario, CitaOrigenIdCita)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     Modalidad, Motivo, ComentarioAdicional, RegistradoPorIdUsuario, IdAula, CitaOrigenIdCita)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, request.studentGuardianRelationId(), request.teacherId(), stateId("Pendiente"),
                 request.date(), request.startTime(), end, request.modality().toUpperCase(Locale.ROOT),
-                request.reason().trim(), request.comment(), actor, originId);
+                request.reason().trim(), request.comment(), actor, request.spaceId(), originId);
         Integer id = jdbc.queryForObject("SELECT CONVERT(int, SCOPE_IDENTITY())", Integer.class);
         history(id, actor, originId == null ? "RESERVADA" : "REPROGRAMADA", null, "Pendiente",
                 originId == null ? null : "Reprograma la cita " + originId);

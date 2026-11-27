@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" role="img" aria-labelledby="map-title map-desc">
+  <title id="map-title">Plano institucional AulaCita</title>
+  <desc id="map-desc">Plano esquemático de los pabellones de Primaria y Secundaria, con ambientes de atención.</desc>
+  <defs>
+    <pattern id="occupied-hatch" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#334155"/>
+      <path d="M0 0V8" stroke="#94A3B8" stroke-width="2"/>
+    </pattern>
+    <linearGradient id="blueprint" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#111E35"/>
+      <stop offset="1" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="700" rx="26" fill="url(#blueprint)"/>
+  <g fill="none" stroke="#64748B" stroke-width="2">
+    <path d="M40 70H1160V455H40zM40 500H1160V660H40z"/>
+    <path d="M600 70V455M40 300H1160M40 455H1160"/>
+    <path d="M55 92H590M610 92H1145" stroke="#334155" stroke-dasharray="5 8"/>
+    <path d="M80 105V430M1120 105V430" stroke="#334155"/>
+  </g>
+  <g fill="#CBD5E1" font-family="system-ui,sans-serif" font-size="16" font-weight="700" letter-spacing="2">
+    <text x="70" y="55">PABELLÓN PRIMARIA</text>
+    <text x="625" y="55">PABELLÓN SECUNDARIA</text>
+    <text x="70" y="485">AMBIENTES DE ATENCIÓN</text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="AULA-101" role="button" tabindex="0" aria-label="Aula 101">
+    <rect class="space-shape" x="105" y="125" width="205" height="145" rx="14"/>
+    <text class="space-label" x="125" y="158">Aula 101</text><text class="space-state" x="125" y="244">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="280" cy="151" r="7"/><text class="space-initials" x="280" y="155"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="AULA-102" role="button" tabindex="0" aria-label="Aula 102">
+    <rect class="space-shape" x="335" y="125" width="205" height="145" rx="14"/>
+    <text class="space-label" x="355" y="158">Aula 102</text><text class="space-state" x="355" y="244">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="510" cy="151" r="7"/><text class="space-initials" x="510" y="155"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="AULA-103" role="button" tabindex="0" aria-label="Aula 103">
+    <rect class="space-shape" x="105" y="325" width="205" height="105" rx="14"/>
+    <text class="space-label" x="125" y="358">Aula 103</text><text class="space-state" x="125" y="405">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="280" cy="351" r="7"/><text class="space-initials" x="280" y="355"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="AULA-104" role="button" tabindex="0" aria-label="Aula 104">
+    <rect class="space-shape" x="335" y="325" width="205" height="105" rx="14"/>
+    <text class="space-label" x="355" y="358">Aula 104</text><text class="space-state" x="355" y="405">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="510" cy="351" r="7"/><text class="space-initials" x="510" y="355"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="AULA-201" role="button" tabindex="0" aria-label="Aula 201">
+    <rect class="space-shape" x="660" y="125" width="205" height="145" rx="14"/>
+    <text class="space-label" x="680" y="158">Aula 201</text><text class="space-state" x="680" y="244">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="835" cy="151" r="7"/><text class="space-initials" x="835" y="155"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="AULA-202" role="button" tabindex="0" aria-label="Aula 202">
+    <rect class="space-shape" x="890" y="125" width="205" height="145" rx="14"/>
+    <text class="space-label" x="910" y="158">Aula 202</text><text class="space-state" x="910" y="244">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="1065" cy="151" r="7"/><text class="space-initials" x="1065" y="155"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="AULA-203" role="button" tabindex="0" aria-label="Aula 203">
+    <rect class="space-shape" x="660" y="325" width="205" height="105" rx="14"/>
+    <text class="space-label" x="680" y="358">Aula 203</text><text class="space-state" x="680" y="405">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="835" cy="351" r="7"/><text class="space-initials" x="835" y="355"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="AULA-204" role="button" tabindex="0" aria-label="Aula 204">
+    <rect class="space-shape" x="890" y="325" width="205" height="105" rx="14"/>
+    <text class="space-label" x="910" y="358">Aula 204</text><text class="space-state" x="910" y="405">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="1065" cy="351" r="7"/><text class="space-initials" x="1065" y="355"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="SALA-TUTORIA" role="button" tabindex="0" aria-label="Sala de Tutoría">
+    <rect class="space-shape" x="75" y="535" width="235" height="95" rx="14"/>
+    <text class="space-label" x="95" y="570">Sala de Tutoría</text><text class="space-state" x="95" y="607">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="280" cy="560" r="7"/><text class="space-initials" x="280" y="564"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="DIRECCION" role="button" tabindex="0" aria-label="Dirección">
+    <rect class="space-shape" x="340" y="535" width="235" height="95" rx="14"/>
+    <text class="space-label" x="360" y="570">Dirección</text><text class="space-state" x="360" y="607">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="545" cy="560" r="7"/><text class="space-initials" x="545" y="564"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="SECRETARIA" role="button" tabindex="0" aria-label="Secretaría">
+    <rect class="space-shape" x="625" y="535" width="235" height="95" rx="14"/>
+    <text class="space-label" x="645" y="570">Secretaría</text><text class="space-state" x="645" y="607">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="830" cy="560" r="7"/><text class="space-initials" x="830" y="564"></text>
+  </g>
+  <g class="map-space" data-space-id="" data-space-code="SALA-VIRTUAL" role="button" tabindex="0" aria-label="Sala Virtual">
+    <rect class="space-shape" x="890" y="535" width="235" height="95" rx="14"/>
+    <text class="space-label" x="910" y="570">Sala Virtual</text><text class="space-state" x="910" y="607">SIN CONFIGURAR</text>
+    <circle class="space-dot" cx="1095" cy="560" r="7"/><text class="space-initials" x="1095" y="564"></text>
+  </g>
+</svg>

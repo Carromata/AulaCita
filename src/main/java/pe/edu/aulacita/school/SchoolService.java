@@ -25,7 +25,7 @@ public class SchoolService {
     private static final Set<String> IMAGE_KEYS = Set.of("logo", "hero", "galeria_1", "galeria_2", "galeria_3");
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
     private static final Set<String> CREATABLE_ROLES =
-            Set.of("Administrador", "Secretaria", "Director", "Docente", "Apoderado");
+            Set.of("Administrador", "Secretaria", "Director", "Coordinador", "Docente", "Apoderado");
 
     private final JdbcTemplate jdbc;
     private final Path uploadRoot;
@@ -106,7 +106,7 @@ public class SchoolService {
                     """, request.gradeSectionId(), blankToNull(request.code()), request.firstName().trim(),
                     request.lastName().trim(), blankToNull(request.motherLastName()), dni);
         } catch (DuplicateKeyException ex) {
-            throw new AppointmentException(HttpStatus.CONFLICT, "Ya existe un estudiante con ese DNI.");
+            throw new AppointmentException(HttpStatus.CONFLICT, "Ya existe un estudiante con ese DNI o código.");
         }
         Integer id = jdbc.queryForObject("SELECT MAX(IdEstudiante) FROM dbo.Estudiante WHERE Dni = ?",
                 Integer.class, dni);
@@ -133,7 +133,7 @@ public class SchoolService {
                 throw new AppointmentException(HttpStatus.NOT_FOUND, "El estudiante no existe.");
             }
         } catch (DuplicateKeyException ex) {
-            throw new AppointmentException(HttpStatus.CONFLICT, "Ya existe un estudiante con ese DNI.");
+            throw new AppointmentException(HttpStatus.CONFLICT, "Ya existe un estudiante con ese DNI o código.");
         }
         return listStudents().stream().filter(s -> s.id() == id).findFirst()
                 .orElseThrow(() -> new AppointmentException(HttpStatus.NOT_FOUND, "El estudiante no existe."));

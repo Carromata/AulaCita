@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Calendario | AulaCita</title>
+    <link rel="stylesheet" th:href="@{/css/talmo.css(v=22)}">
+    <script type="module">
+        import { mount } from "/js/calendario.js?v=8";
+        const initialize = () => {
+            const root = document.querySelector("[data-view-root='calendario']");
+            if (!root) return;
+            const cleanup = mount(root, { apiRequest: window.apiRequest });
+            window.addEventListener("pagehide", cleanup, { once: true });
+        };
+        if (document.readyState === "complete") initialize();
+        else window.addEventListener("load", initialize, { once: true });
+    </script>
+</head>
+<body>
+<div th:replace="~{fragments/topbar :: topbar('calendario')}"></div>
+<main class="page page-narrow" data-view-root="calendario">
+    <section class="phead"><div class="phead__text"><p class="eyebrow">AGENDA</p>
+            <h1 class="phead__title">Calendario</h1>
+            <p class="sub" id="month-label">—</p>
+        </div>
+        <div class="phead__actions">
+            <button class="btn btn--ghost btn--sm" id="month-prev" type="button" aria-label="Mes anterior">←</button>
+            <button class="btn btn--ghost btn--sm" id="month-today" type="button">Hoy</button>
+            <button class="btn btn--ghost btn--sm" id="month-next" type="button" aria-label="Mes siguiente">→</button>
+            <button class="btn btn--dark btn--sm" id="new-event" type="button">+ Nuevo evento / cita</button>
+        </div>
+    </section>
+    <div id="notice" class="alert" hidden role="status" style="margin-bottom:14px"></div>
+    <div class="calendar-layout">
+        <section class="card">
+            <div class="calendar-filters" id="calendar-filters">
+                <label>Modalidad
+                    <select id="filter-modality"><option value="TODAS">Todas</option><option value="PRESENCIAL">Presencial</option><option value="VIRTUAL">Virtual</option></select>
+                </label>
+                <div class="calendar-filter-picker">
+                    <span id="filter-teacher-label">Docente</span>
+                    <details id="filter-teacher-picker" class="calendar-teacher-picker" aria-labelledby="filter-teacher-label">
+                        <summary id="filter-teacher-summary">Todos</summary>
+                        <div class="calendar-teacher-menu">
+                            <input id="filter-teacher-search" class="calendar-teacher-search" type="search"
+                                   placeholder="Buscar docente" aria-label="Buscar docente" autocomplete="off">
+                            <div id="filter-teacher-options" class="calendar-teacher-options" aria-label="Docentes"></div>
+                        </div>
+                    </details>
+                </div>
+                <label>Estado
+                    <select id="filter-status"><option value="TODOS">Todos</option><option>Pendiente</option><option>Confirmada</option><option>En atención</option><option>Completada</option><option>Cancelada</option><option>No asistió</option></select>
+                </label>
+            </div>
+            <div class="cal-grid" id="cal-grid"></div>
+            <div class="map-legend" style="border-top:1px solid var(--line);padding:12px 4px 0">
+                <span class="lg"><span class="cal-legend-dot appt"></span>Citas</span>
+                <span class="lg"><span class="cal-legend-dot event"></span>Eventos</span>
+                <span class="lg"><span class="cal-legend-dot deadline"></span>Plazos</span>
+            </div>
+        </section>
+        <aside class="calendar-sidebar">
+            <article class="card"><p class="card-label">HOY</p><div id="today-items" class="calendar-side-list"></div></article>
+            <article class="card"><p class="card-label">PRÓXIMOS PLAZOS</p><div id="upcoming-deadlines" class="calendar-side-list"></div></article>
+        </aside>
+    </div>
+<div id="day-modal" class="modal-backdrop" hidden>
+    <section class="modal-dialog" role="dialog" aria-modal="true">
+        <div class="modal-header"><div><p class="eyebrow">DÍA</p><h2 id="day-title"></h2></div>
+            <button class="modal-close" id="day-close" type="button" aria-label="Cerrar">×</button></div>
+        <div class="modal-body"><div id="day-items"></div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" id="day-new-appointment" type="button">Nueva cita</button>
+                <button class="btn btn-primary" id="day-new-event" type="button">Nuevo evento</button>
+            </div>
+        </div>
+    </section>
+</div>
+<div id="calendar-modal" class="modal-backdrop" hidden>
+    <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="event-modal-title">
+        <div class="modal-header"><div><p class="eyebrow">CALENDARIO</p><h2 id="event-modal-title">Nuevo evento</h2></div>
+            <button class="modal-close" id="event-close" type="button" aria-label="Cerrar">×</button></div>
+        <div class="calendar-modal-modes">
+            <button type="button" class="chip active" id="choose-event">Evento</button>
+            <button type="button" class="chip" id="choose-appointment">Cita</button>
+        </div>
+        <form id="event-form" class="modal-body calendar-modal-form">
+            <div class="field"><label for="event-title">Título *</label><input id="event-title" required maxlength="160"></div>
+            <div class="field"><label for="event-description">Descripción</label><textarea id="event-description" maxlength="1000"></textarea></div>
+            <div class="form-grid">
+                <div class="field"><label for="event-start">Inicio *</label><input id="event-start" type="datetime-local" required></div>
+                <div class="field"><label for="event-end">Fin *</label><input id="event-end" type="datetime-local" required></div>
+            </div>
+            <div class="form-grid">
+                <div class="field"><label for="event-visibility">Visibilidad</label><select id="event-visibility"><option value="INSTITUCIONAL">Institucional</option><option value="EQUIPO">Equipo</option><option value="PRIVADO">Privado</option></select></div>
+                <label class="row"><input id="event-all-day" type="checkbox"> Todo el día</label>
+            </div>
+            <div class="modal-footer" style="padding:0">
+                <button class="btn btn-ghost" id="event-delete" type="button" hidden>Eliminar</button>
+                <button class="btn btn-ghost" id="event-close-footer" type="button">Cancelar</button>
+                <button class="btn btn-primary" type="submit">Guardar evento</button>
+            </div>
+        </form>
+        <form id="appointment-form" class="modal-body calendar-modal-form" hidden>
+            <div class="field"><label for="booking-student">Estudiante *</label><select id="booking-student" required></select></div>
+            <div class="field"><label for="booking-teacher">Docente *</label><select id="booking-teacher" required></select></div>
+            <div class="form-grid">
+                <div class="field"><label for="booking-date">Fecha *</label><input id="booking-date" type="date" required></div>
+                <div class="field"><label for="booking-time">Horario disponible *</label><select id="booking-time" required></select></div>
+            </div>
+            <div class="field"><label for="booking-modality">Modalidad</label><select id="booking-modality"><option value="PRESENCIAL">Presencial</option><option value="VIRTUAL">Virtual</option></select></div>
+            <div class="field"><label for="booking-reason">Motivo *</label><input id="booking-reason" maxlength="500" required></div>
+            <div class="modal-footer" style="padding:0">
+                <button class="btn btn-ghost" id="appointment-cancel" type="button">Cancelar</button>
+                <button class="btn btn-primary" type="submit">Agendar cita</button>
+            </div>
+        </form>
+    </section>
+</div>
+</main>
+</body>
+</html>

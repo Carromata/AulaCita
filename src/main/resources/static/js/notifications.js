@@ -1,29 +1,13 @@
-const api = "/api/v1";
-const notice = document.getElementById("notice");
-const list = document.getElementById("notification-list");
-const filter = document.getElementById("notification-filter");
+export function mount(root, context = {}) {
+const apiRequest = context.apiRequest || window.apiRequest;
+if (!root || !apiRequest || !root.querySelector("#notification-list")) return () => {};
+const notice = root.querySelector("#notice");
+const list = root.querySelector("#notification-list");
+const filter = root.querySelector("#notification-filter");
+const controller = new AbortController();
+const { signal } = controller;
 
-function csrfToken() {
-    const cookie = document.cookie.split("; ").find(value => value.startsWith("XSRF-TOKEN="));
-    return cookie ? decodeURIComponent(cookie.substring("XSRF-TOKEN=".length)) : "";
-}
-
-async function request(path, options = {}) {
-    const headers = new Headers(options.headers || {});
-    headers.set("Accept", "application/json");
-    if (options.body && !(options.body instanceof FormData)) {
-        headers.set("Content-Type", "application/json");
-    }
-    if (options.method && options.method !== "GET") {
-        headers.set("X-XSRF-TOKEN", csrfToken());
-    }
-    const response = await fetch(`${api}${path}`, {...options, headers});
-    const payload = response.status === 204 ? null : await response.json();
-    if (!response.ok) {
-        throw new Error(payload?.message || `No se pudo completar la solicitud (${response.status}).`);
-    }
-    return payload?.data;
-}
+const request = (path, options = {}) => apiRequest(path, { ...options, signal });
 
 function showNotice(message, isError = false) {
     notice.textContent = message;
@@ -89,10 +73,10 @@ function render(items) {
                     await load();
                     if (window.refreshNotificationBadge) window.refreshNotificationBadge();
                 } catch (error) {
-                    showNotice(error.message, true);
+                    if (!signal.aborted) showNotice(error.message, true);
                     read.disabled = false;
                 }
-            });
+            }, { signal });
             actions.append(read);
         }
         if (item.appointmentId) {
@@ -111,11 +95,14 @@ async function load() {
     const onlyUnread = filter.value === "unread";
     const items = await request(`/notificaciones?soloNoLeidas=${onlyUnread}&limite=60`);
     render(items);
+    window.TalmoMotion?.enter(root);
 }
 
-filter.addEventListener("change", () => load().catch(error => showNotice(error.message, true)));
+filter.addEventListener("change", () => load().catch(error => {
+    if (!signal.aborted) showNotice(error.message, true);
+}), { signal });
 
-document.getElementById("mark-all-read").addEventListener("click", async event => {
+root.querySelector("#mark-all-read").addEventListener("click", async event => {
     event.currentTarget.disabled = true;
     try {
         await request("/notificaciones/leer-todas", {method: "POST"});
@@ -123,13 +110,13 @@ document.getElementById("mark-all-read").addEventListener("click", async event =
         await load();
         if (window.refreshNotificationBadge) window.refreshNotificationBadge();
     } catch (error) {
-        showNotice(error.message, true);
+        if (!signal.aborted) showNotice(error.message, true);
     } finally {
         event.currentTarget.disabled = false;
     }
-});
+}, { signal });
 
-const broadcastForm = document.getElementById("broadcast-form");
+const broadcastForm = root.querySelector("#broadcast-form");
 if (broadcastForm) {
     broadcastForm.addEventListener("submit", async event => {
         event.preventDefault();
@@ -139,20 +126,27 @@ if (broadcastForm) {
             const result = await request("/admin/notificaciones", {
                 method: "POST",
                 body: JSON.stringify({
-                    title: document.getElementById("broadcast-title").value.trim(),
-                    message: document.getElementById("broadcast-message").value.trim(),
-                    role: document.getElementById("broadcast-role").value
+                    title: root.querySelector("#broadcast-title").value.trim(),
+                    message: root.querySelector("#broadcast-message").value.trim(),
+                    role: root.querySelector("#broadcast-role").value
                 })
             });
             showNotice(result?.message || "Aviso enviado.");
             event.currentTarget.reset();
             await load();
         } catch (error) {
-            showNotice(error.message, true);
+            if (!signal.aborted) showNotice(error.message, true);
         } finally {
             button.disabled = false;
         }
-    });
+    }, { signal });
 }
 
-load().catch(error => showNotice(error.message, true));
+load().catch(error => {
+    if (!signal.aborted) showNotice(error.message, true);
+});
+return () => {
+    controller.abort();
+    window.TalmoMotion?.destroy(root);
+};
+}

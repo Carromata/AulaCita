@@ -108,7 +108,7 @@ async function loadStudents() {
         const actions = row.insertCell();
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "button button-outline button-small";
+        button.className = "btn btn-ghost btn-sm";
         button.textContent = "Editar";
         button.addEventListener("click", () => fillStudent(student));
         actions.append(button);

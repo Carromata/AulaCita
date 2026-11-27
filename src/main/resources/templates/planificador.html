@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Planificador | AulaCita</title>
+    <link rel="stylesheet" th:href="@{/css/talmo.css(v=22)}">
+    <script type="module">
+        import { mount } from "/js/planificador.js?v=7";
+        const initialize = () => {
+            const root = document.querySelector("[data-view-root='planificador']");
+            if (!root) return;
+            const cleanup = mount(root, { apiRequest: window.apiRequest });
+            window.addEventListener("pagehide", cleanup, { once: true });
+        };
+        if (document.readyState === "complete") initialize();
+        else window.addEventListener("load", initialize, { once: true });
+    </script>
+</head>
+<body>
+<div th:replace="~{fragments/topbar :: topbar('planificador')}"></div>
+<main class="page" data-view-root="planificador">
+    <section class="phead"><div class="phead__text"><p class="eyebrow">AGENDA SEMANAL</p>
+            <h1 class="phead__title">Planificador</h1>
+            <p class="sub" id="week-label">—</p>
+        </div>
+        <div class="phead__actions">
+            <div class="chip-row" id="floor-filters">
+                <button class="chip active" type="button" data-area="TODOS">Todos</button>
+                <button class="chip" type="button" data-area="PRIMARIA">Primaria</button>
+                <button class="chip" type="button" data-area="SECUNDARIA">Secundaria</button>
+                <button class="chip" type="button" data-area="DIRECCION">Dirección</button>
+            </div>
+            <button class="btn btn--ghost btn--sm" id="export-week" type="button">Exportar semana</button>
+            <button class="btn btn--ghost btn--sm" id="week-prev" type="button">←</button>
+            <button class="btn btn--ghost btn--sm" id="week-next" type="button">→</button>
+        </div>
+    </section>
+
+    <div id="notice" class="alert" hidden role="status" style="margin-bottom:14px"></div>
+
+    <section class="bento planner-layout">
+        <article class="card planner-agenda-card">
+            <div class="card-head planner-agenda-head">
+                <div><p class="card-label">AGENDA SEMANAL</p><h2>Horario en vivo</h2></div>
+                <div id="plan-day-selector" class="chip-row plan-day-selector" aria-label="Seleccionar día"></div>
+            </div>
+            <div class="timeline-wrap">
+                <div class="timeline planner-timeline">
+                    <div class="timeline-head">
+                        <div class="timeline-corner">Docente</div>
+                        <div class="timeline-hours" id="planner-hours"></div>
+                    </div>
+                    <div class="timeline-body" id="planner" aria-live="polite">
+                        <p class="muted empty-state">Cargando agenda…</p>
+                    </div>
+                </div>
+            </div>
+            <p class="muted small mt-1">Arrastra una cita para moverla en intervalos de 15 minutos. La reprogramación se confirmará antes de guardarse.</p>
+        </article>
+        <div class="planner-sidebar">
+            <article class="card">
+                <p class="card-label">DÍA EN NÚMEROS</p>
+                <p id="stats-date" class="card-sub"></p>
+                <div id="day-stats" style="display:grid;gap:10px;margin-top:10px"></div>
+            </article>
+            <article class="card">
+                <div class="card-head"><p class="card-label">DOCENTES CON ESPACIO</p><span id="free-teacher-count" class="badge gray">—</span></div>
+                <div id="free-teachers" style="display:grid;gap:10px;margin-top:10px"></div>
+            </article>
+        </div>
+    </section>
+<div id="plan-modal" class="modal-backdrop" hidden>
+    <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
+        <div class="modal-header">
+            <div><p class="eyebrow">CONFIRMACIÓN</p><h2 id="plan-modal-title">Reprogramar citas</h2></div>
+            <button class="modal-close" id="plan-cancel" type="button" aria-label="Cancelar">×</button>
+        </div>
+        <div class="modal-body">
+            <p id="plan-warning"></p>
+            <ol id="plan-movements"></ol>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" id="plan-cancel-footer" type="button">Cancelar</button>
+                <button class="btn btn-primary" id="plan-confirm" type="button">Confirmar reprogramación</button>
+            </div>
+        </div>
+    </section>
+</div>
+</main>
+</body>
+</html>

@@ -97,8 +97,10 @@ public class AppointmentApiController {
             @AuthenticationPrincipal UserDetails user,
             @RequestParam int docenteId,
             @RequestParam LocalDate fecha,
-            @RequestParam(required = false) Integer relacionId) {
-        return ApiResponse.of(appointments.availableSlots(docenteId, fecha, user.getUsername(), role(user), relacionId));
+            @RequestParam(required = false) Integer relacionId,
+            @RequestParam(required = false) Integer espacioId) {
+        return ApiResponse.of(appointments.availableSlots(
+                docenteId, fecha, user.getUsername(), role(user), relacionId, espacioId));
     }
 
     @GetMapping("/disponibilidades/mias")
@@ -137,6 +139,13 @@ public class AppointmentApiController {
     public ApiResponse<BlockView> createBlock(
             @AuthenticationPrincipal UserDetails user, @Valid @RequestBody BlockRequest request) {
         return ApiResponse.of(appointments.createBlock(user.getUsername(), role(user), request));
+    }
+
+    @DeleteMapping("/bloqueos/{id}")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR','SECRETARIA','DOCENTE')")
+    public ApiResponse<Void> deleteBlock(@AuthenticationPrincipal UserDetails user, @PathVariable int id) {
+        appointments.deleteBlock(user.getUsername(), role(user), id);
+        return ApiResponse.of(null);
     }
 
     @GetMapping("/citas")
@@ -184,6 +193,14 @@ public class AppointmentApiController {
                                                    @PathVariable int id,
                                                    @Valid @RequestBody RescheduleRequest request) {
         return ApiResponse.of(appointments.reschedule(user.getUsername(), role(user), id, request));
+    }
+
+    @PostMapping("/citas/{id}/desplazar")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR','SUPERADMINISTRADOR','SECRETARIA','DOCENTE')")
+    public ApiResponse<AppointmentView> shift(@AuthenticationPrincipal UserDetails user,
+                                              @PathVariable int id,
+                                              @Valid @RequestBody ShiftRequest request) {
+        return ApiResponse.of(appointments.shift(user.getUsername(), role(user), id, request));
     }
 
     @PostMapping("/citas/{id}/asistencia")

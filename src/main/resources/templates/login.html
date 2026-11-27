@@ -2,7 +2,7 @@
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Ingresar | AulaCita</title><link rel="stylesheet" th:href="@{/css/aulacita.css(v=20261106-glass)}">
+    <title>Ingresar | AulaCita</title><link rel="stylesheet" th:href="@{/css/talmo.css(v=22)}"><link rel="stylesheet" th:href="@{/css/aulacita.css(v=20261106-glass)}">
 </head>
 <body class="login-page">
 <main class="login-card">
@@ -29,6 +29,7 @@
     <a class="text-link" th:href="@{/recuperar-contrasena}">¿Olvidaste tu contraseña?</a>
     <a class="text-link" th:href="@{/}"><span aria-hidden="true">←</span> Volver al inicio</a>
 </main>
-<script th:src="@{/js/login.js}" defer></script>
+<script th:src="@{/js/login.js(v=2)}" defer></script>
+<script th:src="@{/js/talmo-motion.js(v=5)}" defer></script>
 </body>
 </html>

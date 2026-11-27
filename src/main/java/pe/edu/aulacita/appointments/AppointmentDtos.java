@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Min;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 public final class AppointmentDtos {
     private AppointmentDtos() {
@@ -16,11 +17,18 @@ public final class AppointmentDtos {
     public record BookingRequest(
             @NotNull Integer studentGuardianRelationId,
             @NotNull Integer teacherId,
+            Integer spaceId,
             @NotNull LocalDate date,
             @NotNull LocalTime startTime,
             @NotBlank @Size(max = 20) String modality,
             @NotBlank @Size(max = 500) String reason,
             @Size(max = 1000) String comment) {
+    }
+
+    public record AppointmentUpdateRequest(
+            @NotBlank @Size(max = 500) String reason,
+            @Size(max = 1000) String comment,
+            @NotBlank String version) {
     }
 
     public record CancellationRequest(
@@ -60,6 +68,24 @@ public final class AppointmentDtos {
             @NotNull Boolean active) {
     }
 
+    public record ShiftRequest(
+            @NotNull @Min(-480) @Max(480) Integer minutes,
+            LocalDate date,
+            @NotBlank @Size(max = 100) String version) {
+    }
+
+    public record HorarioRequest(
+            @NotNull LocalTime horaInicio,
+            @NotNull LocalTime horaFin,
+            @NotBlank String version) {
+    }
+
+    public record EstadoRequest(
+            @NotBlank String estado,
+            @Size(max = 1000) String observacion,
+            @NotBlank String version) {
+    }
+
     public record BlockRequest(
             Integer teacherId,
             @NotNull LocalDate date,
@@ -95,6 +121,14 @@ public final class AppointmentDtos {
             String reason,
             String status,
             String version) {
+    }
+
+    public record AppointmentPage(List<AppointmentView> items, int page, int size,
+                                  long totalElements, int totalPages) {
+    }
+
+    public record AppointmentDetail(AppointmentView appointment, String comment, String cancellationReason,
+                                    String room, String registeredAt, List<HistoryView> history) {
     }
 
     public record StudentView(int relationId, int studentId, String student, String grade, boolean canBook) {
